@@ -15,8 +15,8 @@ SimpleMode OS is a customized Ubuntu-based operating system (built with **Cubic*
 - **3 Desktop Styles** — Windows-inspired, macOS-inspired, or native Linux layout
 - **Built-in Software Setup** — curated optional apps with safe package installation
 - **Built-in System Toolbox** — Pre-installed [Linutil](https://github.com/ChrisTitusTech/linutil) (Chris Titus Tech's Rust toolbox) for system setup and maintenance
-- **Built-in Terminal Assistant** — Chat-based help with typo correction and knowledge base
-- **Smart Typo Correction** — Levenshtein + RapidFuzz fuzzy matching
+- **Built-in Terminal Assistant** — Local chat-based help with confidence-aware knowledge retrieval
+- **Smart Typo Suggestions** — Conservative Levenshtein/RapidFuzz suggestions with confirmation
 - **PageTree Knowledge System** — Keyword-mapped documentation (no LLM required)
 
 ## 🚀 One-command install
@@ -37,7 +37,7 @@ curl -fsSL https://raw.githubusercontent.com/jeevan72/smos/main/install.sh | sh
 
 The installer verifies the source archive whenever `SMOS_SHA256` is supplied; the unpinned one-liner remains available for development use.
 
-The installer adds the GTK onboarding app, terminal wizard fallback, assistant, knowledge base, typed interceptor hook (autocorrects typos like `instal` → `sudo apt install`), and checksum-verified Linutil toolbox. It installs per-user launchers under `~/.local/bin` and only uses `sudo` for system packages.
+The installer adds the GTK onboarding app, terminal wizard fallback, assistant, knowledge base, typed Bash interceptor hook (for example, `instal vlc` opens a safe package search and confirmation flow), and checksum-verified Linutil toolbox. It installs per-user launchers under `~/.local/bin` and only uses `sudo` for system packages.
 
 ### Installer interface
 
@@ -124,6 +124,7 @@ When an end-user installs and boots SimpleMode OS, everything works automaticall
 - **Built-in Software Setup**: Included apps are detected automatically, while optional software such as Thunderbird, OBS Studio, and Chromium can be selected and installed from the setup screen.
 - **System Toolbox**: `linutil` is pre-installed — a terminal toolbox with hundreds of tasks for app installs, system optimization, and maintenance.
 - **Smart Terminal**: If the user opens a terminal and types a bad command (e.g., `updat` or `instal vlc`), the OS suggests a correction. Read-only corrections use a 3-second countdown; destructive actions such as reboot, shutdown, or autoremove require explicit confirmation.
+- **Safer Assistant Queries**: Ordinary questions are not treated as commands, typo suggestions can be declined, and uncertain knowledge matches are shown as choices instead of confident answers.
 - **AI Assistant**: The user can type `help` at any time in the terminal to invoke the adaptive chat assistant, which has local knowledge about WiFi, Printers, Permissions, Updates, and more.
 
 ## 📁 Project Structure

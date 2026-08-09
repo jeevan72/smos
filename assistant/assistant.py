@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
-"""
-SimpleMode OS — Terminal Assistant
-Workflow: Question → Typo Fix → Intent Detection → PageTree Lookup → Response
+"""SimpleMode OS local terminal assistant.
 
-Uses 'rich' library for beautiful terminal output.
+The assistant uses a local Markdown knowledge base and never requires network access.
 """
+
+from __future__ import annotations
 
 import argparse
 import json
+import logging
 import os
-import sys
 import re
+import sys
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Callable, Iterable
 
-# Ensure UTF-8 output on terminals with non-UTF-8 locales (e.g. C locale).
-# The assistant prints emoji and rich box-drawing characters that break
-# under cp1252 / latin-1.
 try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
@@ -23,30 +23,27 @@ except (AttributeError, ValueError):
     pass
 
 try:
-    from rich.console import Console
-    from rich.panel import Panel
+    from rich import box
+    from rich.console import Console, Group
     from rich.markdown import Markdown
+    from rich.prompt import Prompt
     from rich.table import Table
     from rich.text import Text
-    from rich.prompt import Prompt
-    from rich import box
+    from rich.panel import Panel
 except ImportError:
     print("Error: 'rich' library not installed. Run: pip install rich")
-    sys.exit(1)
+    raise SystemExit(1)
 
 try:
     from rapidfuzz import fuzz, process as rf_process
-    HAS_RAPIDFUZZ = True
 except ImportError:
-    HAS_RAPIDFUZZ = False
+    fuzz = None
+    rf_process = None
 
 console = Console()
+logger = logging.getLogger(__name__)
 
-# ============================================================
-# Typo Correction Engine (Levenshtein Distance)
-# ============================================================
-
-DICTIONARY = [
+DICTIONARY = tuple(dict.fromkeys([
     "firefox", "chrome", "chromium", "thunderbird", "libreoffice", "gimp", "vlc",
     "terminal", "nautilus", "calculator", "settings", "files", "spotify", "discord",
     "install", "uninstall", "remove", "update", "upgrade", "download",
@@ -68,7 +65,7 @@ DICTIONARY = [
     "print", "save", "share", "send", "receive",
     "sudo", "apt", "bash", "shell", "command", "root",
     "chmod", "chown", "grep", "linux", "ubuntu", "debian",
-]
+]))
 
 OVERRIDES = {
     "wfi": "wifi", "wif": "wifi", "wiif": "wifi",
@@ -99,344 +96,465 @@ OVERRIDES = {
     "ubunt": "ubuntu", "ubunti": "ubuntu",
 }
 
-
-def levenshtein(a: str, b: str) -> int:
-    """Compute Levenshtein distance between two strings."""
-    m, n = len(a), len(b)
-    dp = [[0] * (n + 1) for _ in range(m + 1)]
-    for i in range(m + 1):
-        dp[i][0] = i
-    for j in range(n + 1):
-        dp[0][j] = j
-    for i in range(1, m + 1):
-        for j in range(1, n + 1):
-            if a[i - 1] == b[j - 1]:
-                dp[i][j] = dp[i - 1][j - 1]
-            else:
-                dp[i][j] = 1 + min(dp[i - 1][j], dp[i][j - 1], dp[i - 1][j - 1])
-    return dp[m][n]
-
-
-# Common English words that should NEVER be corrected
 SKIP_WORDS = {
-    "how", "what", "where", "when", "why", "which", "who", "whom",
-    "the", "this", "that", "these", "those", "there", "here",
-    "is", "are", "was", "were", "been", "being", "be", "am",
-    "do", "does", "did", "done", "doing",
-    "have", "has", "had", "having",
-    "will", "would", "shall", "should", "can", "could", "may", "might", "must",
-    "not", "no", "yes", "and", "but", "or", "if", "then", "else",
-    "to", "for", "from", "with", "without", "in", "on", "at", "by", "of", "up",
-    "my", "your", "his", "her", "its", "our", "their", "me", "you", "him", "it", "us", "them",
-    "get", "got", "set", "let", "put", "run", "use", "try", "ask", "say", "see", "go",
-    "want", "need", "know", "like", "make", "take", "give", "tell", "show", "keep",
-    "very", "just", "also", "too", "now", "all", "any", "some", "each", "every",
-    "about", "after", "before", "into", "over", "under", "between",
-    "please", "thanks", "thank", "sorry", "okay",
-    "new", "old", "big", "small", "good", "bad", "best", "more", "most", "much",
+    "how", "what", "where", "when", "why", "which", "who", "whom", "the", "this", "that",
+    "these", "those", "there", "here", "is", "are", "was", "were", "been", "being", "be", "am",
+    "do", "does", "did", "done", "doing", "have", "has", "had", "having", "will", "would", "shall",
+    "should", "can", "could", "may", "might", "must", "not", "no", "yes", "and", "but", "or", "if",
+    "then", "else", "to", "for", "from", "with", "without", "in", "on", "at", "by", "of", "up", "my",
+    "your", "his", "her", "its", "our", "their", "me", "you", "him", "it", "us", "them", "get", "got",
+    "set", "let", "put", "run", "use", "try", "ask", "say", "see", "go", "want", "need", "know", "like",
+    "make", "take", "give", "tell", "show", "keep", "very", "just", "also", "too", "now", "all", "any",
+    "some", "each", "every", "about", "after", "before", "into", "over", "under", "between", "please",
+    "thanks", "thank", "sorry", "okay", "new", "old", "big", "small", "good", "bad", "best", "more", "most",
+    "much",
+}
+
+STOP_WORDS = SKIP_WORDS | {"a", "an", "i", "me", "my", "please"}
+
+INTENT_TERMS = {
+    "network": ("connect", "wifi", "wi-fi", "internet", "wireless", "network", "online", "router", "ethernet"),
+    "printer": ("print", "printer", "printing", "scanner", "scan", "cups", "paper", "ink"),
+    "updates": ("update", "updates", "upgrade", "patch", "outdated", "security"),
+    "software": ("install", "software", "application", "app", "package", "program", "snap", "flatpak"),
+    "permissions": ("permission", "denied", "access", "sudo", "root", "privilege", "ownership"),
+    "files": ("file", "folder", "directory", "copy", "move", "delete", "rename", "disk", "storage"),
+    "terminal": ("terminal", "command", "bash", "shell", "cli", "console", "script"),
+}
+
+CONTROL_COMMANDS = {
+    "quit": {"quit", "exit", "bye", "goodbye"},
+    "topics": {"topics", "topic", "help", "list topics", "list topic"},
 }
 
 
-def fix_word(word: str):
-    """Fix a single word. Returns (corrected, was_fixed)."""
+@dataclass(frozen=True)
+class Correction:
+    original: str
+    replacement: str
+    confidence: float
+    explicit: bool = False
+
+
+@dataclass(frozen=True)
+class SearchResult:
+    topic: str
+    content: str
+    score: float
+    margin: float
+    confidence: str
+    alternatives: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class KnowledgeDiagnostic:
+    level: str
+    message: str
+
+
+def levenshtein(a: str, b: str) -> int:
+    previous = list(range(len(b) + 1))
+    for i, char_a in enumerate(a, 1):
+        current = [i]
+        for j, char_b in enumerate(b, 1):
+            current.append(min(
+                current[-1] + 1,
+                previous[j] + 1,
+                previous[j - 1] + (char_a != char_b),
+            ))
+        previous = current
+    return previous[-1]
+
+
+def _preserve_case(original: str, replacement: str) -> str:
+    if original.isupper():
+        return replacement.upper()
+    if original[:1].isupper():
+        return replacement.capitalize()
+    return replacement
+
+
+def _protected_token(token: str) -> bool:
+    return (
+        len(token) <= 2
+        or token.isdigit()
+        or token.lower() in SKIP_WORDS
+        or "/" in token
+        or "\\" in token
+        or "@" in token
+        or "." in token
+        or "://" in token
+        or any(char in token for char in "`$;&|=\"")
+    )
+
+
+def correction_candidate(word: str) -> Correction | None:
     lower = word.lower()
+    if _protected_token(word) or lower in DICTIONARY:
+        return None
     if lower in OVERRIDES:
-        return OVERRIDES[lower], True
-    if lower in DICTIONARY:
-        return word, False
-    if len(lower) <= 2 or lower.isdigit():
-        return word, False
-    # Skip common English words — never try to "correct" these
-    if lower in SKIP_WORDS:
-        return word, False
+        return Correction(word, _preserve_case(word, OVERRIDES[lower]), 1.0, True)
 
-    # Use RapidFuzz if available for better matching
-    if HAS_RAPIDFUZZ:
-        result = rf_process.extractOne(lower, DICTIONARY, scorer=fuzz.ratio, score_cutoff=70)
+    max_distance = 1 if len(lower) <= 5 else 2
+    best: tuple[str, float] | None = None
+    if rf_process is not None and fuzz is not None:
+        result = rf_process.extractOne(lower, DICTIONARY, scorer=fuzz.ratio)
         if result:
-            return result[0], True
-        return word, False
+            term, score, _ = result
+            threshold = 94 if len(lower) <= 4 else 88 if len(lower) <= 7 else 84
+            if score >= threshold and abs(len(term) - len(lower)) <= max_distance:
+                best = (term, score / 100)
+    else:
+        for term in DICTIONARY:
+            if abs(len(term) - len(lower)) > max_distance:
+                continue
+            distance = levenshtein(lower, term)
+            if 0 < distance <= max_distance:
+                score = 1 - (distance / max(len(lower), len(term)))
+                if best is None or score > best[1]:
+                    best = (term, score)
 
-    # Fallback to Levenshtein
-    max_dist = 1 if len(lower) <= 4 else 2
-    best, best_dist = None, float("inf")
-    for term in DICTIONARY:
-        if abs(len(term) - len(lower)) > max_dist:
+    if best is None:
+        return None
+    return Correction(word, _preserve_case(word, best[0]), best[1])
+
+
+def fix_word(word: str):
+    """Return a high-confidence correction while preserving the old API."""
+    candidate = correction_candidate(word)
+    if candidate is None:
+        return word, False
+    return candidate.replacement, True
+
+
+def correction_candidates(text: str) -> tuple[Correction, ...]:
+    return tuple(candidate for _, _, candidate in _correction_spans(text))
+
+
+def _correction_spans(text: str) -> tuple[tuple[int, int, Correction], ...]:
+    spans: list[tuple[int, int, Correction]] = []
+    in_quotes = False
+    for match in re.finditer(r"[A-Za-z][A-Za-z0-9_.:/@+-]*|[^A-Za-z]+", text):
+        token = match.group(0)
+        if token.count('"') % 2:
+            in_quotes = not in_quotes
+        if in_quotes or not token.isalpha():
             continue
-        d = levenshtein(lower, term)
-        if 0 < d <= max_dist and d < best_dist:
-            best, best_dist = term, d
-    if best:
-        return best, True
-    return word, False
+        candidate = correction_candidate(token)
+        if candidate:
+            spans.append((match.start(), match.end(), candidate))
+    return tuple(spans)
 
 
 def fix_sentence(text: str):
-    """Fix typos in a full sentence. Returns (corrected, fixes_list)."""
-    tokens = re.findall(r"[a-zA-Z]+|[^a-zA-Z]+", text)
-    fixes = []
-    result = []
-    for token in tokens:
-        if token.strip() and token.isalpha():
-            corrected, was_fixed = fix_word(token)
-            if was_fixed:
-                fixes.append((token, corrected))
-            result.append(corrected)
-        else:
-            result.append(token)
-    return "".join(result), fixes
+    """Return the text with high-confidence candidates applied."""
+    spans = _correction_spans(text)
+    if not spans:
+        return text, []
+    result = text
+    fixes: list[tuple[str, str]] = []
+    for start, end, candidate in reversed(spans):
+        original = result[start:end]
+        replacement = _preserve_case(original, candidate.replacement)
+        result = result[:start] + replacement + result[end:]
+        fixes.append((original, replacement))
+    return result, list(reversed(fixes))
 
 
-# ============================================================
-# PageTree Knowledge System
-# ============================================================
+
+def normalize_text(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", text.casefold().replace("wi-fi", "wifi")).strip()
+
+
+def tokenize(text: str) -> tuple[str, ...]:
+    return tuple(token for token in normalize_text(text).split() if len(token) > 1 and token not in STOP_WORDS)
+
+
+def parse_control_command(text: str) -> str | None:
+    normalized = normalize_text(text)
+    if normalized in CONTROL_COMMANDS["quit"]:
+        return "quit"
+    if normalized in CONTROL_COMMANDS["topics"]:
+        return "topics"
+    return None
+
+
+def detect_intent(text: str) -> str:
+    normalized = normalize_text(text)
+    if re.match(r"^(hi|hello|hey|good morning|good evening)\b", normalized):
+        return "greeting"
+    if re.match(r"^(thanks|thank you|thx|ty|cheers)\b", normalized):
+        return "thanks"
+    tokens = set(tokenize(text))
+    scores = {
+        topic: sum(1 for term in terms if normalize_text(term) in tokens)
+        for topic, terms in INTENT_TERMS.items()
+    }
+    if "network" in tokens or "wifi" in tokens or "internet" in tokens or "wireless" in tokens:
+        return "network"
+    if "printer" in tokens or "printing" in tokens or "scanner" in tokens or "scan" in tokens:
+        return "printer"
+    if "permission" in tokens or "denied" in tokens or "sudo" in tokens or "root" in tokens:
+        return "permissions"
+    best_topic, best_score = max(scores.items(), key=lambda item: (item[1], item[0]))
+    if best_score == 0:
+        return "unknown"
+    return best_topic
+
 
 class PageTree:
     def __init__(self, knowledge_dir: str):
-        self.knowledge_dir = Path(knowledge_dir)
-        self.index = {}
-        self.docs = {}
+        self.knowledge_dir = Path(knowledge_dir).resolve()
+        self.index: dict[str, list[str]] = {}
+        self.docs: dict[str, str] = {}
+        self.diagnostics: list[KnowledgeDiagnostic] = []
         self._load()
 
-    def _load(self):
-        # Load keyword index
+    def _load(self) -> None:
         index_file = self.knowledge_dir / "index.json"
-        if index_file.exists():
-            with open(index_file) as f:
-                self.index = json.load(f)
+        if not index_file.is_file():
+            raise ValueError(f"Knowledge index not found: {index_file}")
+        try:
+            data = json.loads(index_file.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as error:
+            raise ValueError(f"Could not read knowledge index: {error}") from error
+        if not isinstance(data, dict):
+            raise ValueError("Knowledge index must be an object")
 
-        # Load markdown docs
-        for md_file in self.knowledge_dir.glob("*.md"):
-            doc_id = md_file.stem
-            with open(md_file) as f:
-                self.docs[doc_id] = f.read()
+        for topic, keywords in data.items():
+            if not isinstance(topic, str) or not isinstance(keywords, list) or not all(isinstance(item, str) for item in keywords):
+                self.diagnostics.append(KnowledgeDiagnostic("warning", f"Ignoring malformed topic: {topic!r}"))
+                continue
+            self.index[topic] = list(dict.fromkeys(keywords))
 
-    def search(self, query: str):
-        """Score query against all docs. Returns sorted list of (doc_id, score)."""
-        words = query.lower().split()
-        scores = {}
-        for doc_id, keywords in self.index.items():
-            score = 0
-            for word in words:
-                if len(word) <= 1:
-                    continue
-                if word == doc_id:
-                    score += 5
-                for kw in keywords:
-                    if word == kw:
-                        score += 3
-                    elif kw in word or word in kw:
-                        score += 1
-            if score > 0:
-                scores[doc_id] = score
-        return sorted(scores.items(), key=lambda x: x[1], reverse=True)
+        for md_file in sorted(self.knowledge_dir.glob("*.md")):
+            try:
+                content = md_file.read_text(encoding="utf-8")
+            except OSError as error:
+                self.diagnostics.append(KnowledgeDiagnostic("warning", f"Could not read {md_file.name}: {error}"))
+                continue
+            if not content.strip():
+                self.diagnostics.append(KnowledgeDiagnostic("warning", f"Ignoring empty document: {md_file.name}"))
+                continue
+            self.docs[md_file.stem] = content
+
+        for topic in sorted(set(self.index) - set(self.docs)):
+            self.diagnostics.append(KnowledgeDiagnostic("warning", f"Indexed topic has no document: {topic}"))
+        for topic in sorted(set(self.docs) - set(self.index)):
+            self.diagnostics.append(KnowledgeDiagnostic("warning", f"Document is not indexed: {topic}.md"))
+
+        if not self.docs:
+            raise ValueError(f"No readable Markdown documents found in {self.knowledge_dir}")
+
+    def search(self, query: str, intent: str | None = None) -> list[tuple[str, float]]:
+        query_tokens = tokenize(query)
+        if not query_tokens:
+            return []
+        scored: list[tuple[str, float]] = []
+        for topic in sorted(self.docs):
+            keywords = {normalize_text(item) for item in self.index.get(topic, [])}
+            topic_tokens = set(tokenize(topic))
+            body_tokens = set(tokenize(self.docs[topic]))
+            score = 0.0
+            for token in query_tokens:
+                if token in topic_tokens:
+                    score += 6
+                if token in keywords:
+                    score += 4
+                elif any(len(token) >= 4 and (token in keyword or keyword in token) for keyword in keywords):
+                    score += 1
+                if token in body_tokens:
+                    score += 0.5
+            if intent == topic or (intent == "network" and topic == "wifi"):
+                score += 3
+            if score:
+                scored.append((topic, round(score / max(1, len(query_tokens)), 3)))
+        return sorted(scored, key=lambda item: (-item[1], item[0]))
+
+    def lookup_detailed(self, query: str, intent: str | None = None) -> SearchResult | None:
+        ranked = self.search(query, intent)
+        if not ranked:
+            return None
+        topic, score = ranked[0]
+        second = ranked[1][1] if len(ranked) > 1 else 0.0
+        margin = round(score - second, 3)
+        confidence = "high" if score >= 3.0 and margin >= 0.75 else "medium" if score >= 1.5 and margin >= 0.35 else "low"
+        return SearchResult(topic, self.docs[topic], score, margin, confidence, tuple(item[0] for item in ranked[1:4]))
 
     def lookup(self, query: str):
-        """Get best matching doc for query. Returns (doc_id, content) or None."""
-        results = self.search(query)
-        if results and results[0][1] >= 2:
-            doc_id = results[0][0]
-            return doc_id, self.docs.get(doc_id, "No content available.")
-        return None
+        result = self.lookup_detailed(query)
+        if result is None or result.confidence == "low":
+            return None
+        return result.topic, result.content
+
+    def related_topics(self, topic: str, query: str) -> tuple[str, ...]:
+        ranked = self.search(query)
+        return tuple(item[0] for item in ranked if item[0] != topic)[:3]
 
     def get_doc(self, doc_id: str):
         return self.docs.get(doc_id)
 
     def list_topics(self):
-        return list(self.docs.keys())
+        return sorted(self.docs)
 
 
-# ============================================================
-# Intent Detection (keyword-based)
-# ============================================================
+def _safe_text(value: str) -> Text:
+    return Text(value)
 
-def detect_intent(text: str) -> str:
-    lower = text.lower()
-    if re.match(r"^(hi|hello|hey|good morning|good evening)\b", lower):
-        return "greeting"
-    if re.match(r"^(thanks|thank you|thx|ty|cheers)\b", lower):
-        return "thanks"
-    if re.search(r"\b(quit|exit|bye|goodbye)\b", lower):
-        return "quit"
-    if re.search(r"\b(install|setup|add|get)\b", lower):
-        return "install"
-    if re.search(r"\b(remove|uninstall|delete)\b", lower):
-        return "remove"
-    if re.search(r"\b(update|upgrade|patch)\b", lower):
-        return "update"
-    if re.search(r"\b(connect|wifi|network|internet)\b", lower):
-        return "network"
-    if re.search(r"\b(permission|denied|access|sudo|root)\b", lower):
-        return "permissions"
-    if re.search(r"\b(file|folder|directory|copy|move)\b", lower):
-        return "files"
-    if re.search(r"\b(terminal|command|bash|shell)\b", lower):
-        return "terminal"
-    if re.search(r"\b(print|printer|scan)\b", lower):
-        return "printer"
-    if re.search(r"\b(topic|list|all|help)\b", lower):
-        return "list_topics"
-    return "unknown"
-
-
-# ============================================================
-# Assistant
-# ============================================================
 
 class SimpleModeAssistant:
-    def __init__(self, knowledge_dir: str, mode: str = "beginner"):
+    def __init__(self, knowledge_dir: str, mode: str = "beginner", confirm_fn: Callable[[str], str] | None = None):
         self.pagetree = PageTree(knowledge_dir)
         self.mode = mode
-        self.history = []
+        self.history: list[dict[str, object]] = []
+        self.confirm_fn = confirm_fn or (lambda prompt: Prompt.ask(prompt, choices=["y", "n"], default="y"))
 
     def greet(self):
         greetings = {
-            "elder": "Hello! 😊 I'm your SimpleMode assistant.\nI'm here to help you with anything — just type your question.\nDon't worry about spelling, I'll fix typos automatically!",
-            "beginner": "Hi there! 👋 I'm your helpful assistant.\nAsk me anything about your computer:\n  • How to connect WiFi\n  • How to install apps\n  • How to manage files\n  • And much more!",
-            "advanced": "SimpleMode Assistant ready.\nTopics: networking, packages, permissions, files, terminal.\nType 'topics' for full list, 'quit' to exit.",
+            "elder": "Hello! I can help with simple, step-by-step computer questions.",
+            "beginner": "Hi! Ask me about Wi-Fi, printers, software, files, permissions, or the terminal.",
+            "advanced": "SimpleMode Assistant ready. Ask about networking, packages, permissions, files, or the terminal.",
         }
-        msg = greetings.get(self.mode, greetings["beginner"])
-        console.print(Panel(msg, title="🤖 SimpleMode Assistant", border_style="bright_blue", box=box.ROUNDED))
+        console.print(Panel(greetings.get(self.mode, greetings["beginner"]), title="🤖 SimpleMode Assistant", border_style="bright_blue", box=box.ROUNDED))
+        self._show_topics()
 
-        # Show suggestions
-        topics = self.pagetree.list_topics()
-        table = Table(show_header=False, box=None, padding=(0, 2))
-        table.add_column(style="dim")
-        for t in topics:
-            table.add_row(f"  💡 Try: \"{t}\"")
-        console.print(table)
-        console.print()
+    def _confirm_corrections(self, text: str, candidates: tuple[Correction, ...]) -> tuple[str, bool]:
+        spans = _correction_spans(text)
+        if not spans:
+            return text, False
+        changes = ", ".join(f"{item.original} → {item.replacement}" for item in candidates)
+        console.print(_safe_text(f"I think you meant: {changes}"))
+        answer = self.confirm_fn("Use this correction? [Y/n]")
+        if str(answer).casefold() not in {"y", "yes"}:
+            return text, False
+        corrected = text
+        for start, end, candidate in reversed(spans):
+            original = corrected[start:end]
+            replacement = _preserve_case(original, candidate.replacement)
+            corrected = corrected[:start] + replacement + corrected[end:]
+        return corrected, True
+
 
     def process(self, user_input: str) -> bool:
-        """Process a query. Returns False if user wants to quit."""
-
-        # Step 1: Typo correction
-        corrected, fixes = fix_sentence(user_input)
-        if fixes:
-            fix_text = ", ".join([f"[red strikethrough]{orig}[/] → [green bold]{fixed}[/]" for orig, fixed in fixes])
-            console.print(f"  ✏️  Typo corrected: {fix_text}")
-            console.print(f"  📝 Interpreted as: [italic]{corrected}[/]")
-            console.print()
-
-        query = corrected
-
-        # Step 2: Intent detection
-        intent = detect_intent(query)
-
-        if intent == "quit":
+        original = user_input.strip()
+        control = parse_control_command(original)
+        turn: dict[str, object] = {"query": original, "control": control}
+        if control == "quit":
             console.print(Panel("Goodbye! 👋", border_style="bright_blue"))
+            turn["status"] = "quit"
+            self.history.append(turn)
             return False
+        if control == "topics":
+            self._show_topics()
+            turn["status"] = "topics"
+            self.history.append(turn)
+            return True
+
+        candidates = correction_candidates(original)
+        query, corrected = self._confirm_corrections(original, candidates)
+        intent = detect_intent(query)
+        turn.update({
+            "corrected": query,
+            "corrections": [candidate.replacement for candidate in candidates],
+            "intent": intent,
+            "correction_accepted": corrected,
+        })
 
         if intent == "greeting":
-            responses = {
-                "elder": "Hello! 😊 What can I help you with today?",
-                "beginner": "Hey! 👋 What would you like to know?",
-                "advanced": "Hello. How can I assist?",
-            }
-            console.print(Panel(responses.get(self.mode, responses["beginner"]),
-                                title="🤖 Assistant", border_style="bright_blue"))
+            console.print(Panel("Hello! What can I help you with?", title="🤖 Assistant", border_style="bright_blue"))
+            turn["status"] = "greeting"
+            self.history.append(turn)
             return True
-
         if intent == "thanks":
-            responses = {
-                "elder": "You're very welcome! 😊 Ask me anything else anytime!",
-                "beginner": "You're welcome! 😄 Happy to help!",
-                "advanced": "You're welcome.",
-            }
-            console.print(Panel(responses.get(self.mode, responses["beginner"]),
-                                title="🤖 Assistant", border_style="bright_blue"))
+            console.print(Panel("You're welcome!", title="🤖 Assistant", border_style="bright_blue"))
+            turn["status"] = "thanks"
+            self.history.append(turn)
             return True
 
-        if intent == "list_topics":
-            self._show_topics()
-            return True
-
-        # Step 3: PageTree lookup
-        result = self.pagetree.lookup(query)
-
-        if result:
-            doc_id, content = result
-            console.print(Panel(
-                Markdown(content),
-                title=f"🤖 Assistant — 📄 Source: {doc_id}.md",
-                border_style="bright_blue",
-                box=box.ROUNDED,
-            ))
-            # Show related topics
-            all_topics = [t for t in self.pagetree.list_topics() if t != doc_id]
-            if all_topics:
-                related = ", ".join(all_topics[:3])
-                console.print(f"  💡 Related topics: {related}")
-                console.print()
+        result = self.pagetree.lookup_detailed(query, intent)
+        if result is None:
+            self._show_no_match(query)
+            turn["status"] = "no_match"
+        elif result.confidence == "low":
+            self._show_ambiguous(result)
+            turn.update({"status": "ambiguous", "topic": result.topic, "confidence": result.confidence})
         else:
-            # No match found
-            no_match = {
-                "elder": f"I'm sorry, I don't have information about \"{query}\" yet.\nBut I can help with these topics:",
-                "beginner": f"I couldn't find an answer for \"{query}\".\nHere are topics I can help with:",
-                "advanced": f"No docs found for \"{query}\". Available topics:",
-            }
-            console.print(Panel(no_match.get(self.mode, no_match["beginner"]),
-                                title="🤖 Assistant", border_style="yellow"))
-            self._show_topics()
-
-        self.history.append({"query": user_input, "corrected": query, "intent": intent})
+            self._show_result(result, query)
+            turn.update({"status": "answer", "topic": result.topic, "confidence": result.confidence, "score": result.score})
+        self.history.append(turn)
         return True
+
+    def _show_result(self, result: SearchResult, query: str) -> None:
+        intro = {
+            "elder": "Here are the steps:",
+            "beginner": "Here is the most relevant guide:",
+            "advanced": f"Topic: {result.topic} (confidence: {result.confidence})",
+        }.get(self.mode, "Here is the most relevant guide:")
+        body = Group(Text.from_markup(intro + "\n\n"), Markdown(result.content))
+        console.print(Panel(body, title=f"🤖 Assistant — {result.topic}", border_style="bright_blue", box=box.ROUNDED))
+        related = self.pagetree.related_topics(result.topic, query)
+        if related:
+            console.print(_safe_text(f"Related topics: {', '.join(related)}"))
+
+    def _show_ambiguous(self, result: SearchResult) -> None:
+        choices = (result.topic,) + result.alternatives
+        console.print(Panel(_safe_text(f"I found several possible topics: {', '.join(choices)}\nPlease mention the topic you mean."), title="🤖 Assistant", border_style="yellow"))
+
+    def _show_no_match(self, query: str) -> None:
+        console.print(Panel(_safe_text(f"I couldn't find a confident answer for: {query}\nTry one of these topics:"), title="🤖 Assistant", border_style="yellow"))
+        self._show_topics()
 
     def _show_topics(self):
         table = Table(title="Available Topics", box=box.SIMPLE_HEAVY, border_style="bright_blue")
         table.add_column("Topic", style="bold cyan")
         table.add_column("Keywords", style="dim")
         for topic in self.pagetree.list_topics():
-            keywords = self.pagetree.index.get(topic, [])
-            table.add_row(topic, ", ".join(keywords[:5]))
+            table.add_row(topic, ", ".join(self.pagetree.index.get(topic, [])[:5]))
         console.print(table)
         console.print()
 
 
-# ============================================================
-# Main
-# ============================================================
-
 def main():
     parser = argparse.ArgumentParser(description="SimpleMode OS Terminal Assistant")
     parser.add_argument("--knowledge", default="knowledge", help="Path to knowledge directory")
-    parser.add_argument("--mode", default="beginner", choices=["elder", "beginner", "advanced"],
-                        help="User mode (affects response style)")
+    parser.add_argument("--mode", default="beginner", choices=["elder", "beginner", "advanced"], help="User mode")
+    parser.add_argument("--debug", action="store_true", help="Show diagnostic logging")
     args = parser.parse_args()
+    if args.debug:
+        logging.basicConfig(level=logging.DEBUG)
 
-    # Resolve knowledge dir
     knowledge_dir = args.knowledge
     if not os.path.isabs(knowledge_dir):
         knowledge_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", knowledge_dir)
-
     if not os.path.isdir(knowledge_dir):
-        console.print(f"[red]Error: Knowledge directory not found: {knowledge_dir}[/]")
-        sys.exit(1)
+        console.print(_safe_text(f"Error: Knowledge directory not found: {knowledge_dir}"))
+        return 1
 
-    assistant = SimpleModeAssistant(knowledge_dir, args.mode)
+    try:
+        assistant = SimpleModeAssistant(knowledge_dir, args.mode)
+    except (OSError, ValueError) as error:
+        console.print(_safe_text(f"Error: Knowledge base is unavailable: {error}"))
+        return 1
 
-    console.print()
     console.rule("[bold bright_blue]SimpleMode OS — Terminal Assistant[/]")
-    console.print(f"  Mode: [bold]{args.mode}[/] | Type [bold cyan]topics[/] for help | [bold cyan]quit[/] to exit")
-    console.print()
-
+    console.print(_safe_text(f"Mode: {args.mode} | Type topics for help | quit to exit"))
     assistant.greet()
-
-    # Main loop
     while True:
         try:
             user_input = Prompt.ask("\n[bold green]You[/]")
             if not user_input.strip():
                 continue
-            console.print()
-            keep_going = assistant.process(user_input.strip())
-            if not keep_going:
-                break
+            try:
+                if not assistant.process(user_input.strip()):
+                    break
+            except Exception as error:
+                logger.exception("Assistant request failed")
+                console.print(_safe_text(f"I couldn't process that request: {error}"))
         except (KeyboardInterrupt, EOFError):
-            console.print("\n")
             console.print(Panel("Goodbye! 👋", border_style="bright_blue"))
             break
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
