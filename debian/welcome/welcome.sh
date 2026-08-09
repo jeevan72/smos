@@ -1,64 +1,79 @@
 #!/bin/bash
 #======================================================
 # SimpleMode OS — First Boot Welcome Script
-# This launches the onboarding wizard on first login.
-#
-# It shows the wizard only once per user: if the profile
-# already exists, or the wizard has already been shown,
-# it exits immediately.
 #======================================================
 
 WELCOME_FLAG="$HOME/.simplemode-welcomed"
-PROFILE_FILE="$HOME/.simplemode-profile"
 
-# Only show on first boot
 if [ -f "$WELCOME_FLAG" ]; then
     exit 0
 fi
 
-# If the user already completed the wizard, don't show it again
-if [ -f "$PROFILE_FILE" ]; then
+profile_is_valid() {
+    if [ -x "/opt/simplemode/venv/bin/python" ] && [ -f "/opt/simplemode/onboarding/profile.py" ]; then
+        PYTHONPATH="/opt/simplemode${PYTHONPATH:+:$PYTHONPATH}" \
+            /opt/simplemode/venv/bin/python -m onboarding.profile --valid >/dev/null 2>&1
+        return $?
+    fi
+    if [ -x "$HOME/.local/share/simplemode/venv/bin/python" ] && [ -f "$HOME/.local/share/simplemode/onboarding/profile.py" ]; then
+        PYTHONPATH="$HOME/.local/share/simplemode${PYTHONPATH:+:$PYTHONPATH}" \
+            "$HOME/.local/share/simplemode/venv/bin/python" -m onboarding.profile --valid >/dev/null 2>&1
+        return $?
+    fi
+    if [ -f "$HOME/.simplemode-profile" ]; then
+        grep -Eq '^USER_TYPE=(elder|beginner|advanced)$' "$HOME/.simplemode-profile" && \
+            grep -Eq '^DESKTOP_STYLE=(windows|macos|linux)$' "$HOME/.simplemode-profile"
+    else
+        return 1
+    fi
+}
+
+if profile_is_valid; then
     touch "$WELCOME_FLAG"
     exit 0
 fi
 
-# Check if we have a graphical display
-if [ -z "$DISPLAY" ] && [ -z "$WAYLAND_DISPLAY" ]; then
-    exit 0
-fi
-
-# Launch the graphical onboarding app first. The terminal wizard remains the
-# fallback for missing GTK dependencies, SSH recovery, and headless systems.
 launch_onboarding() {
-    if command -v simplemode-onboarding >/dev/null 2>&1; then
-        if simplemode-onboarding; then
+    local onboarding_launcher="${HOME}/.local/bin/simplemode-onboarding"
+    local wizard_launcher="${HOME}/.local/bin/simplemode-wizard"
+    if [ ! -x "$onboarding_launcher" ]; then
+        onboarding_launcher="$(command -v simplemode-onboarding 2>/dev/null || true)"
+    fi
+    if [ ! -x "$wizard_launcher" ]; then
+        wizard_launcher="$(command -v simplemode-wizard 2>/dev/null || true)"
+    fi
+    if [ -x "$onboarding_launcher" ] && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
+        if "$onboarding_launcher"; then
             return 0
         fi
     fi
 
-    if command -v gnome-terminal &> /dev/null; then
-        gnome-terminal --wait -- bash -c "simplemode-wizard; status=\$?; echo ''; echo 'Press Enter to close...'; read; exit \$status"
+    if [ -z "$wizard_launcher" ]; then
+        return 1
+    elif command -v gnome-terminal >/dev/null 2>&1; then
+        gnome-terminal --wait -- bash -c \
+            "\"$wizard_launcher\"; status=\$?; echo ''; echo 'Press Enter to close...'; read; exit \$status"
         return $?
-    elif command -v xfce4-terminal &> /dev/null; then
-        xfce4-terminal -e "bash -c 'simplemode-wizard; status=\$?; echo \"Press Enter to close...\"; read; exit \$status'"
+    elif command -v xfce4-terminal >/dev/null 2>&1; then
+        xfce4-terminal -e "bash -c '\"$wizard_launcher\"; status=\$?; echo \"Press Enter to close...\"; read; exit \$status'"
         return $?
-    elif command -v xterm &> /dev/null; then
-        xterm -e "bash -c 'simplemode-wizard; status=\$?; echo \"Press Enter to close...\"; read; exit \$status'"
+    elif command -v xterm >/dev/null 2>&1; then
+        xterm -e "bash -c '\"$wizard_launcher\"; status=\$?; echo \"Press Enter to close...\"; read; exit \$status'"
         return $?
     fi
-
     return 1
 }
 
-if launch_onboarding && [ -f "$PROFILE_FILE" ]; then
+if launch_onboarding && profile_is_valid; then
     touch "$WELCOME_FLAG"
 else
-    if command -v zenity &> /dev/null; then
+    if command -v zenity >/dev/null 2>&1; then
         zenity --warning \
             --title="SimpleMode setup was not completed" \
             --text="Open a terminal and run: simplemode-wizard" \
             --width=420 \
-            --height=180
+            --height=180 || true
     fi
-    exit 1
 fi
+
+exit 0

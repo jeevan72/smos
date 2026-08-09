@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import sys
 import tempfile
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
@@ -104,8 +106,52 @@ def save_profile(profile: Profile, home: Path | None = None) -> None:
     _atomic_write(compatibility_path(home), compatibility)
 
 
+def read_legacy_profile(home: Path | None = None) -> dict[str, str]:
+    path = compatibility_path(home)
+    if not path.is_file():
+        return {}
+    values: dict[str, str] = {}
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        match = re.fullmatch(r"(USER_TYPE|DESKTOP_STYLE)=(.+)", line)
+        if not match:
+            continue
+        key, value = match.groups()
+        valid = USER_TYPES if key == "USER_TYPE" else DESKTOP_STYLES
+        if value in valid:
+            values[key] = value
+    return values
+
+
+def read_user_type(home: Path | None = None) -> str:
+    try:
+        profile = load_profile(home)
+    except (OSError, KeyError, TypeError, ValueError, json.JSONDecodeError):
+        profile = None
+    if profile is not None:
+        return profile.user_type
+    return read_legacy_profile(home).get("USER_TYPE", "beginner")
+
+
 def has_valid_profile(home: Path | None = None) -> bool:
     try:
-        return load_profile(home) is not None
+        if load_profile(home) is not None:
+            return True
     except (OSError, KeyError, TypeError, ValueError, json.JSONDecodeError):
-        return False
+        pass
+    legacy = read_legacy_profile(home)
+    return "USER_TYPE" in legacy and "DESKTOP_STYLE" in legacy
+
+
+def main() -> int:
+    home = Path.home()
+    if len(sys.argv) == 2 and sys.argv[1] == "--user-type":
+        print(read_user_type(home))
+        return 0
+    if len(sys.argv) == 2 and sys.argv[1] == "--valid":
+        return 0 if has_valid_profile(home) else 1
+    print("usage: profile.py [--user-type|--valid]", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

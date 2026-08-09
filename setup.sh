@@ -57,7 +57,7 @@ echo ""
 echo -e "${BOLD}━━━ Step 1/4: System Dependencies ━━━${NC}"
 
 echo "Updating package list..."
-sudo apt update || print_err "apt update had some errors, continuing anyway..."
+sudo apt update || { print_err "apt update failed."; exit 1; }
 
 echo "Installing required packages..."
 sudo apt install -y \
@@ -95,10 +95,7 @@ source "${PROJECT_DIR}/venv/bin/activate"
 
 pip install --upgrade pip -q 2>/dev/null
 
-pip install -q \
-    rapidfuzz \
-    rich \
-    markdown
+pip install -q -r "${PROJECT_DIR}/requirements.txt"
 
 print_step "Python packages installed (rapidfuzz, rich, markdown)"
 
@@ -118,34 +115,36 @@ chmod +x "${PROJECT_DIR}/assistant/interceptor.py" 2>/dev/null || true
 chmod +x "${PROJECT_DIR}/simplemode-onboarding" 2>/dev/null || true
 
 # Add interceptor to ~/.bashrc if not already present
-if ! grep -q "interceptor.py" ~/.bashrc 2>/dev/null; then
-    print_info "Configuring command interceptor in ~/.bashrc..."
-    cat >> ~/.bashrc <<'BASHRC_EOF'
+BASHRC_FILE="${HOME}/.bashrc"
+INTERCEPTOR_MARKER="SimpleMode OS command interceptor"
+INTERCEPTOR_PATH="${PROJECT_DIR}/assistant/interceptor.py"
+if ! grep -Fq "${INTERCEPTOR_MARKER}" "${BASHRC_FILE}" 2>/dev/null; then
+    print_info "Configuring command interceptor in ${BASHRC_FILE}..."
+    cat >> "${BASHRC_FILE}" <<BASHRC_EOF
 
-# --- SimpleMode OS Command Interceptor ---
-if [ -f "${PROJECT_DIR}/assistant/interceptor.py" ]; then
-    # Backup original command_not_found_handle if it exists and hasn't been backed up yet
-    if declare -f command_not_found_handle >/dev/null && ! declare -f original_command_not_found_handle >/dev/null; then
-        eval "original_$(declare -f command_not_found_handle)"
+# --- ${INTERCEPTOR_MARKER} ---
+if [ -f "${INTERCEPTOR_PATH}" ]; then
+    if declare -f command_not_found_handle >/dev/null 2>&1 && ! declare -f original_command_not_found_handle >/dev/null 2>&1; then
+        eval "original_\$(declare -f command_not_found_handle)"
     fi
 
     command_not_found_handle() {
-        python3 "${PROJECT_DIR}/assistant/interceptor.py" "$@"
-        local status=$?
-        if [ $status -eq 127 ]; then
-            if declare -f original_command_not_found_handle >/dev/null; then
-                original_command_not_found_handle "$@"
+        python3 "${INTERCEPTOR_PATH}" "\$@"
+        local status=\$?
+        if [ \$status -eq 127 ]; then
+            if declare -f original_command_not_found_handle >/dev/null 2>&1; then
+                original_command_not_found_handle "\$@"
             else
-                echo "bash: $1: command not found" >&2
+                printf 'bash: %s: command not found\\n' "\$1" >&2
             fi
         fi
-        return $status
+        return \$status
     }
 fi
 BASHRC_EOF
-    print_step "Command interceptor configured in ~/.bashrc"
+    print_step "Command interceptor configured in ${BASHRC_FILE}"
 else
-    print_info "Command interceptor already configured in ~/.bashrc"
+    print_info "Command interceptor already configured in ${BASHRC_FILE}"
 fi
 
 print_step "Scripts made executable"
@@ -230,15 +229,17 @@ LINUTILDESKTOP
 install_linutil || print_err "Linutil was not installed; continuing setup."
 
 # Make sure ~/.local/bin is on PATH
+if ! grep -Fq "SimpleMode OS user commands" "${BASHRC_FILE}" 2>/dev/null; then
+    print_info "Adding ~/.local/bin to PATH in ${BASHRC_FILE}..."
+    cat >> "${BASHRC_FILE}" <<'PATH_EOF'
+
+# --- SimpleMode OS user commands ---
+export PATH="$HOME/.local/bin:$PATH"
+PATH_EOF
+fi
 case ":${PATH}:" in
     *":${HOME}/.local/bin:"*) ;;
-    *)
-        print_info "Adding ~/.local/bin to PATH in ~/.bashrc..."
-        echo '' >> ~/.bashrc
-        echo '# Add ~/.local/bin to PATH (Linutil toolbox)' >> ~/.bashrc
-        echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
-        export PATH="$HOME/.local/bin:$PATH"
-        ;;
+    *) export PATH="${HOME}/.local/bin:${PATH}" ;;
 esac
 
 #------------------------------------------------------
@@ -257,6 +258,7 @@ REQUIRED_FILES=(
     "knowledge/index.json"
     "debian/packages.list"
     "debian/branding/os-release"
+    "requirements.txt"
 )
 
 ALL_OK=true
@@ -268,6 +270,10 @@ for f in "${REQUIRED_FILES[@]}"; do
         ALL_OK=false
     fi
 done
+if [ "${ALL_OK}" != true ]; then
+    print_err "Project verification failed. Setup is incomplete."
+    exit 1
+fi
 
 #------------------------------------------------------
 # Done

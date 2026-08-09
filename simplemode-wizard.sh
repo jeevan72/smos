@@ -8,6 +8,18 @@ set -e
 
 PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROFILE_FILE="${HOME}/.simplemode-profile"
+SKIP_DESKTOP=false
+case "${1:-}" in
+    --skip-desktop)
+        SKIP_DESKTOP=true
+        shift
+        ;;
+    "") ;;
+    *)
+        printf 'Usage: %s [--skip-desktop]\n' "$0" >&2
+        exit 2
+        ;;
+esac
 
 # Colors for non-whiptail output
 GREEN='\033[0;32m'
@@ -23,6 +35,8 @@ DIALOG_HEIGHT=$((TERM_HEIGHT - 4))
 DIALOG_WIDTH=$((TERM_WIDTH - 10))
 [ "$DIALOG_WIDTH" -gt 76 ] && DIALOG_WIDTH=76
 [ "$DIALOG_HEIGHT" -gt 24 ] && DIALOG_HEIGHT=24
+[ "$DIALOG_WIDTH" -lt 60 ] && DIALOG_WIDTH=60
+[ "$DIALOG_HEIGHT" -lt 15 ] && DIALOG_HEIGHT=15
 
 #------------------------------------------------------
 # Step 1: Welcome Screen
@@ -52,19 +66,17 @@ welcome_screen() {
 # Step 2: Select User Type
 #------------------------------------------------------
 select_user_type() {
-    USER_TYPE=$(whiptail --title "SimpleMode OS — Step 1 of 2" \
+    if ! USER_TYPE=$(whiptail --title "SimpleMode OS — Step 1 of 2" \
         --radiolist "\
 Select your experience level:
 
 Use ARROW KEYS to move, SPACE to select, ENTER to confirm.
-" $DIALOG_HEIGHT $DIALOG_WIDTH 3 \
+" "$DIALOG_HEIGHT" "$DIALOG_WIDTH" 3 \
         "elder"    "Elder / Senior — Bigger icons, bigger fonts, high contrast" OFF \
         "beginner" "Beginner — Simplified menus, help buttons everywhere"       ON \
         "advanced" "Advanced — Full Linux desktop, all features enabled"        OFF \
-        3>&1 1>&2 2>&3)
-
-    if [ $? -ne 0 ]; then
-        echo "Setup cancelled."
+        3>&1 1>&2 2>&3); then
+        printf '%s\n' 'Setup cancelled.'
         exit 1
     fi
 }
@@ -73,19 +85,17 @@ Use ARROW KEYS to move, SPACE to select, ENTER to confirm.
 # Step 3: Select Desktop Style
 #------------------------------------------------------
 select_desktop_style() {
-    DESKTOP_STYLE=$(whiptail --title "SimpleMode OS — Step 2 of 2" \
+    if ! DESKTOP_STYLE=$(whiptail --title "SimpleMode OS — Step 2 of 2" \
         --radiolist "\
 Choose your preferred desktop layout:
 
 Use ARROW KEYS to move, SPACE to select, ENTER to confirm.
-" $DIALOG_HEIGHT $DIALOG_WIDTH 3 \
+" "$DIALOG_HEIGHT" "$DIALOG_WIDTH" 3 \
         "windows" "Windows Style — Bottom taskbar, start menu, system tray"    OFF \
         "macos"   "macOS Style — Top menu bar, bottom dock"                    OFF \
         "linux"   "Linux Style — GNOME top bar, Activities overview"           ON \
-        3>&1 1>&2 2>&3)
-
-    if [ $? -ne 0 ]; then
-        echo "Setup cancelled."
+        3>&1 1>&2 2>&3); then
+        printf '%s\n' 'Setup cancelled.'
         exit 1
     fi
 }
@@ -94,17 +104,18 @@ Use ARROW KEYS to move, SPACE to select, ENTER to confirm.
 # Step 4: Confirmation
 #------------------------------------------------------
 confirm_selection() {
-    # Map values to display names
     case "$USER_TYPE" in
         elder)    TYPE_DISPLAY="👴 Elder / Senior";;
         beginner) TYPE_DISPLAY="🌱 Beginner";;
         advanced) TYPE_DISPLAY="⚡ Advanced";;
+        *) return 1;;
     esac
 
     case "$DESKTOP_STYLE" in
         windows) STYLE_DISPLAY="🪟 Windows Style";;
         macos)   STYLE_DISPLAY="🍎 macOS Style";;
         linux)   STYLE_DISPLAY="🐧 Linux Style";;
+        *) return 1;;
     esac
 
     whiptail --title "SimpleMode OS — Confirm Setup" \
@@ -122,78 +133,29 @@ Your personalized configuration:
     └─────────────────────────────────────┘
 
 Apply these settings?" \
-        $DIALOG_HEIGHT $DIALOG_WIDTH
-
-    if [ $? -ne 0 ]; then
-        # User chose No — restart wizard from the first question
-        select_user_type
-        select_desktop_style
-        confirm_selection
-    fi
+        "$DIALOG_HEIGHT" "$DIALOG_WIDTH"
 }
 
 #------------------------------------------------------
 # Step 5: Save Profile & Apply Settings
 #------------------------------------------------------
 apply_settings() {
-    # Only apply desktop settings when running in a graphical session.
-    # (e.g. SSH or first-run in the chroot has no display — skip silently.)
-    if [ -z "$DISPLAY" ] && [ -z "$WAYLAND_DISPLAY" ]; then
-        return
+    local python_bin="${PROJECT_DIR}/venv/bin/python"
+    if [ ! -x "$python_bin" ]; then
+        python_bin="python3"
     fi
 
-    # Ensure extensions are allowed
-    gsettings set org.gnome.shell disable-user-extensions false 2>/dev/null || true
-
-    # 1. Apply User Type (Scaling)
-    if [ "$USER_TYPE" == "elder" ]; then
-        gsettings set org.gnome.desktop.interface text-scaling-factor 1.25 2>/dev/null || true
-        gsettings set org.gnome.desktop.interface cursor-size 48 2>/dev/null || true
-    else
-        gsettings set org.gnome.desktop.interface text-scaling-factor 1.0 2>/dev/null || true
-        gsettings set org.gnome.desktop.interface cursor-size 24 2>/dev/null || true
+    cli_args=(
+        --user-type "$USER_TYPE"
+        --desktop-style "$DESKTOP_STYLE"
+    )
+    if [ "$SKIP_DESKTOP" = true ] || { [ -z "$DISPLAY" ] && [ -z "$WAYLAND_DISPLAY" ]; }; then
+        cli_args+=(--skip-desktop)
     fi
-
-    # 2. Apply Desktop Style
-    case "$DESKTOP_STYLE" in
-        windows)
-            # Enable dash-to-panel
-            gnome-extensions enable dash-to-panel@jderose9.github.com 2>/dev/null || true
-            gnome-extensions disable ubuntu-dock@ubuntu.com 2>/dev/null || true
-            gsettings set org.gnome.desktop.wm.preferences button-layout 'appmenu:minimize,maximize,close' 2>/dev/null || true
-            ;;
-        macos)
-            # Enable dock, move to bottom
-            gnome-extensions disable dash-to-panel@jderose9.github.com 2>/dev/null || true
-            gnome-extensions enable ubuntu-dock@ubuntu.com 2>/dev/null || true
-            gsettings set org.gnome.shell.extensions.dash-to-dock dock-position 'BOTTOM' 2>/dev/null || true
-            gsettings set org.gnome.shell.extensions.dash-to-dock extend-height false 2>/dev/null || true
-            gsettings set org.gnome.shell.extensions.dash-to-dock dock-fixed false 2>/dev/null || true
-            gsettings set org.gnome.shell.extensions.dash-to-dock intellihide true 2>/dev/null || true
-            # macOS window buttons on the left
-            gsettings set org.gnome.desktop.wm.preferences button-layout 'close,minimize,maximize:appmenu' 2>/dev/null || true
-            ;;
-        linux)
-            # Default GNOME (Dock on left)
-            gnome-extensions disable dash-to-panel@jderose9.github.com 2>/dev/null || true
-            gnome-extensions enable ubuntu-dock@ubuntu.com 2>/dev/null || true
-            gsettings set org.gnome.shell.extensions.dash-to-dock dock-position 'LEFT' 2>/dev/null || true
-            gsettings set org.gnome.shell.extensions.dash-to-dock extend-height true 2>/dev/null || true
-            gsettings set org.gnome.shell.extensions.dash-to-dock dock-fixed true 2>/dev/null || true
-            gsettings set org.gnome.desktop.wm.preferences button-layout 'appmenu:minimize,maximize,close' 2>/dev/null || true
-            ;;
-    esac
+    PYTHONPATH="$PROJECT_DIR${PYTHONPATH:+:$PYTHONPATH}" "$python_bin" -m onboarding.cli "${cli_args[@]}"
 }
 
 save_profile() {
-    # Save profile to file
-    cat > "$PROFILE_FILE" <<EOF
-# SimpleMode OS User Profile
-# Generated: $(date)
-USER_TYPE=${USER_TYPE}
-DESKTOP_STYLE=${DESKTOP_STYLE}
-EOF
-
     echo ""
     echo -e "${GREEN}╔══════════════════════════════════════════════╗${NC}"
     echo -e "${GREEN}║  ✓ Profile saved successfully!              ║${NC}"
@@ -214,9 +176,13 @@ EOF
 #------------------------------------------------------
 run_wizard() {
     welcome_screen
-    select_user_type
-    select_desktop_style
-    confirm_selection
+    while true; do
+        select_user_type
+        select_desktop_style
+        if confirm_selection; then
+            break
+        fi
+    done
     apply_settings
     save_profile
 }

@@ -9,18 +9,23 @@
 set -e
 
 PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
-PROFILE_FILE="${HOME}/.simplemode-profile"
+PYTHON_BIN="${PROJECT_DIR}/venv/bin/python"
+if [ ! -x "$PYTHON_BIN" ]; then
+    PYTHON_BIN="python3"
+fi
 
-# 1. Run onboarding wizard if not yet configured
-if [ ! -f "$PROFILE_FILE" ]; then
-    echo "No configuration found. Launching Onboarding Wizard..."
+profile_is_valid() {
+    PYTHONPATH="${PROJECT_DIR}${PYTHONPATH:+:$PYTHONPATH}" "$PYTHON_BIN" \
+        -m onboarding.profile --valid >/dev/null 2>&1
+}
+
+if ! profile_is_valid; then
+    printf '%s\n' "No valid configuration found. Launching Onboarding Wizard..."
     bash "${PROJECT_DIR}/simplemode-wizard.sh"
 fi
 
-# 2. Launch simplemode assistant
-if [ -f "$PROFILE_FILE" ]; then
-    bash "${PROJECT_DIR}/simplemode-assistant.sh"
-else
-    echo "Setup incomplete. Exiting."
-    exit 1
+if profile_is_valid; then
+    exec bash "${PROJECT_DIR}/simplemode-assistant.sh"
 fi
+printf '%s\n' "Setup incomplete. Exiting." >&2
+exit 1

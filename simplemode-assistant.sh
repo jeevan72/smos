@@ -3,23 +3,25 @@
 # SimpleMode OS — Terminal Assistant Launcher
 #======================================================
 
-PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
+set -e
 
-# Activate virtual environment
-if [ -f "${PROJECT_DIR}/venv/bin/activate" ]; then
-    source "${PROJECT_DIR}/venv/bin/activate"
-else
+PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
+PYTHON_BIN="${PROJECT_DIR}/venv/bin/python"
+if [ ! -x "$PYTHON_BIN" ]; then
     echo "Virtual environment not found. Run ./setup.sh first."
     exit 1
 fi
 
-# Pass profile if it exists (the wizard saves it to $HOME)
-PROFILE_ARG=""
-if [ -f "${HOME}/.simplemode-profile" ]; then
-    source "${HOME}/.simplemode-profile"
-    PROFILE_ARG="--mode ${USER_TYPE:-beginner}"
+if [ ! -f "${PROJECT_DIR}/assistant/assistant.py" ]; then
+    echo "Assistant source not found in ${PROJECT_DIR}."
+    exit 1
 fi
 
-python3 "${PROJECT_DIR}/assistant/assistant.py" \
+MODE="beginner"
+if [ -f "${HOME}/.config/simplemode/profile.json" ] || [ -f "${HOME}/.simplemode-profile" ]; then
+    MODE=$(PYTHONPATH="${PROJECT_DIR}${PYTHONPATH:+:$PYTHONPATH}" "$PYTHON_BIN" -m onboarding.profile --user-type)
+fi
+
+exec "$PYTHON_BIN" "${PROJECT_DIR}/assistant/assistant.py" \
     --knowledge "${PROJECT_DIR}/knowledge" \
-    ${PROFILE_ARG}
+    --mode "$MODE" "$@"

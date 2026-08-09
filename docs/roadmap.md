@@ -19,8 +19,8 @@
 ### 3. Global Terminal Interceptor (Typo Engine)
 - ✅ Smart CLI typo correction using Levenshtein distance & RapidFuzz
 - ✅ Global Bash Hook: Intercepts `command_not_found_handle` in `/etc/bash.bashrc`
-- ✅ **3-Second Auto-Execution**: Automatically runs the corrected command with a 3-second abort countdown
-- ✅ Examples: `instal htop` → `sudo apt install -y htop`, `updat` → `sudo apt update && sudo apt upgrade -y`
+- ✅ **3-Second Countdown**: Read-only corrected commands run after a 3-second abort countdown; destructive actions require explicit confirmation
+- ✅ Examples: `instal htop` → interactive package search, `updat` → suggests `sudo apt update && sudo apt upgrade`
 
 ### 4. PageTree Knowledge System
 - ✅ Local documentation for WiFi, Printer, Updates, Software, Permissions

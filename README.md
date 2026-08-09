@@ -27,13 +27,29 @@ Install the complete SimpleMode desktop experience on Ubuntu or Debian with one 
 curl -fsSL https://raw.githubusercontent.com/jeevan72/smos/main/install.sh | sh
 ```
 
-Pinned install (recommended for reproducibility):
+Pinned install (provide the commit and its SHA-256 digest):
 
 ```bash
-SMOS_REF=4a11c34 curl -fsSL https://raw.githubusercontent.com/jeevan72/smos/main/install.sh | sh
+SMOS_REF=<commit-or-tag> \
+SMOS_SHA256=<64-character-sha256> \
+curl -fsSL https://raw.githubusercontent.com/jeevan72/smos/main/install.sh | sh
 ```
 
+The installer verifies the source archive whenever `SMOS_SHA256` is supplied; the unpinned one-liner remains available for development use.
+
 The installer adds the GTK onboarding app, terminal wizard fallback, assistant, knowledge base, typed interceptor hook (autocorrects typos like `instal` → `sudo apt install`), and checksum-verified Linutil toolbox. It installs per-user launchers under `~/.local/bin` and only uses `sudo` for system packages.
+
+### Installer interface
+
+The bootstrap installer remains safe for `curl | sh` and reads confirmations from `/dev/tty`, never from the piped script input. Set the interaction mode explicitly when needed:
+
+```bash
+SMOS_INTERACTIVE=auto   curl -fsSL https://raw.githubusercontent.com/jeevan72/smos/main/install.sh | sh
+SMOS_INTERACTIVE=always curl -fsSL https://raw.githubusercontent.com/jeevan72/smos/main/install.sh | sh
+SMOS_INTERACTIVE=never  curl -fsSL https://raw.githubusercontent.com/jeevan72/smos/main/install.sh | sh
+```
+
+`auto` prompts only when a controlling terminal is available, `always` requires one, and `never` installs without prompts or onboarding. After a successful install, GTK onboarding is preferred and the whiptail wizard remains the fallback; declining or postponing onboarding does not invalidate the installation.
 
 After installation, open a new terminal and run:
 
@@ -107,7 +123,7 @@ When an end-user installs and boots SimpleMode OS, everything works automaticall
 - **Adaptive First Boot**: A GTK setup app launches automatically and guides you through experience mode, desktop layout, and optional software. The `simplemode-wizard` terminal flow remains available as a fallback.
 - **Built-in Software Setup**: Included apps are detected automatically, while optional software such as Thunderbird, OBS Studio, and Chromium can be selected and installed from the setup screen.
 - **System Toolbox**: `linutil` is pre-installed — a terminal toolbox with hundreds of tasks for app installs, system optimization, and maintenance.
-- **Smart Terminal**: If the user opens a terminal and types a bad command (e.g., `updat` or `instal vlc`), the OS intercepts it natively, corrects it to `sudo apt update` or `sudo apt install vlc`, and executes it automatically after a 3-second countdown.
+- **Smart Terminal**: If the user opens a terminal and types a bad command (e.g., `updat` or `instal vlc`), the OS suggests a correction. Read-only corrections use a 3-second countdown; destructive actions such as reboot, shutdown, or autoremove require explicit confirmation.
 - **AI Assistant**: The user can type `help` at any time in the terminal to invoke the adaptive chat assistant, which has local knowledge about WiFi, Printers, Permissions, Updates, and more.
 
 ## 📁 Project Structure

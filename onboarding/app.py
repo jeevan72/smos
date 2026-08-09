@@ -312,14 +312,23 @@ class OnboardingWindow(Gtk.ApplicationWindow):
             if transaction:
                 code = run_transaction(transaction, escalation="pkexec")
                 if code != 0:
-                    desktop.restore()
-                    GLib.idle_add(self._apply_finished, False, "Software installation failed. Previous desktop settings were restored.")
+                    rollback = desktop.restore()
+                    message = "Software installation failed."
+                    if rollback.success:
+                        message += " Previous desktop settings were restored."
+                    else:
+                        message += f" Desktop rollback failed: {rollback.message}"
+                    GLib.idle_add(self._apply_finished, False, message)
                     return
             profile = Profile(self.user_type, self.desktop_style, tuple(sorted(self.selected_software)))
             save_profile(profile)
+            desktop.commit()
         except (OSError, RuntimeError, ValueError) as error:
-            desktop.restore()
-            GLib.idle_add(self._apply_finished, False, f"Setup could not be completed: {error}")
+            rollback = desktop.restore()
+            message = f"Setup could not be completed: {error}"
+            if not rollback.success:
+                message += f" Desktop rollback failed: {rollback.message}"
+            GLib.idle_add(self._apply_finished, False, message)
             return
         GLib.idle_add(self._apply_finished, True, "Setup complete. Your SimpleMode profile has been saved.")
 

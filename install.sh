@@ -1,18 +1,15 @@
-#!/bin/sh -e
+#!/bin/sh
+set -e
 #======================================================
 # SimpleMode OS — Single-Command Installer
-#
-# Installs the complete SimpleMode desktop experience:
-#   - GTK4 graphical onboarding
-#   - Terminal wizard fallback
-#   - Built-in assistant and knowledge base
-#   - Linutil system toolbox
 #
 # Usage:
 #   curl -fsSL https://raw.githubusercontent.com/jeevan72/smos/main/install.sh | sh
 #
-# Optional pinned source:
-#   SMOS_REF=<git-commit-or-tag> curl -fsSL ... | sh
+# Optional controls:
+#   SMOS_INTERACTIVE=auto|always|never
+#   SMOS_REF=<git-commit-or-tag>
+#   SMOS_SHA256=<source-archive-sha256>
 #======================================================
 
 RC='\033[0m'
@@ -21,12 +18,14 @@ GREEN='\033[32m'
 YELLOW='\033[33m'
 CYAN='\033[36m'
 
-# Prefer a commit/tag for reproducible installs. Empty = latest main tip.
+SMOS_INTERACTIVE="${SMOS_INTERACTIVE:-auto}"
 SMOS_REF="${SMOS_REF:-}"
+SMOS_SHA256="${SMOS_SHA256:-}"
 SMOS_BRANCH="main"
 SMOS_INSTALL_ROOT="${HOME}/.local/share/simplemode"
 SMOS_BIN_DIR="${HOME}/.local/bin"
 SMOS_DESKTOP_DIR="${HOME}/.local/share/applications"
+SMOS_UI_ENABLED=false
 
 LINUTIL_VERSION="2026.07.17"
 LINUTIL_RELEASE_BASE="https://github.com/ChrisTitusTech/linutil/releases/download/${LINUTIL_VERSION}"
@@ -41,19 +40,159 @@ info() {
 }
 
 warn() {
-    printf "%b\n" "${YELLOW}$1${RC}"
+    printf "%b\n" "${YELLOW}$1${RC}" >&2
 }
 
 success() {
     printf "%b\n" "${GREEN}$1${RC}"
 }
 
+terminal_available() {
+    [ -r /dev/tty ] && [ -w /dev/tty ] || return 1
+    : </dev/tty >/dev/tty 2>/dev/null
+}
+
+tty_printf() {
+    format="$1"
+    shift
+    printf "$format" "$@" > /dev/tty
+}
+
+tty_read() {
+    IFS= read -r "$1" < /dev/tty
+}
+
+configure_interactive_mode() {
+    case "${SMOS_INTERACTIVE}" in
+        auto)
+            if terminal_available; then
+                SMOS_UI_ENABLED=true
+            fi
+            ;;
+        always)
+            terminal_available || fail "SMOS_INTERACTIVE=always requires a controlling terminal."
+            SMOS_UI_ENABLED=true
+            ;;
+        never)
+            SMOS_UI_ENABLED=false
+            ;;
+        *)
+            fail "SMOS_INTERACTIVE must be auto, always, or never."
+            ;;
+    esac
+}
+
+ui_info() {
+    if [ "${SMOS_UI_ENABLED}" = true ]; then
+        tty_printf "%b\n" "${CYAN}$1${RC}"
+    else
+        info "$1"
+    fi
+}
+
+ui_warn() {
+    if [ "${SMOS_UI_ENABLED}" = true ]; then
+        tty_printf "%b\n" "${YELLOW}$1${RC}"
+    else
+        warn "$1"
+    fi
+}
+
+ui_step() {
+    if [ "${SMOS_UI_ENABLED}" = true ]; then
+        tty_printf "%b\n" "${GREEN}[✓]${RC} $1"
+    else
+        info "$1"
+    fi
+}
+
+preflight_environment() {
+    if [ "$(id -u)" -eq 0 ]; then
+        fail "Do not run this installer as root. Run it as your normal desktop user."
+    fi
+
+    command -v curl >/dev/null 2>&1 || fail "curl is required. Install curl and run this command again."
+    command -v sudo >/dev/null 2>&1 || fail "sudo is required to install system dependencies."
+    command -v apt-get >/dev/null 2>&1 || fail "This installer supports Debian/Ubuntu systems with apt-get."
+    command -v tar >/dev/null 2>&1 || fail "tar is required to extract the SimpleMode source."
+    command -v sha256sum >/dev/null 2>&1 || fail "sha256sum is required for release verification."
+
+    case "$(uname -m)" in
+        x86_64|amd64)
+            LINUTIL_ASSET="linutil"
+            LINUTIL_SHA256="3e7dd8da45b644e7af3ff29bfba391ebd13772865eeefb55ea88a48c74f7d1ff"
+            ;;
+        aarch64|arm64)
+            LINUTIL_ASSET="linutil-aarch64"
+            LINUTIL_SHA256="0504580240adc8977c831d18030469dd3c3848ce8fed3b310d94374899a8b708"
+            ;;
+        *)
+            fail "Unsupported architecture: $(uname -m)."
+            ;;
+    esac
+
+    if [ -n "${SMOS_REF}" ]; then
+        SMOS_ARCHIVE_URL="https://github.com/jeevan72/smos/archive/${SMOS_REF}.tar.gz"
+        SMOS_LABEL="ref ${SMOS_REF}"
+        [ -n "${SMOS_SHA256}" ] || fail "SMOS_SHA256 is required when SMOS_REF is set."
+    elif [ -n "${SMOS_SHA256}" ]; then
+        fail "SMOS_SHA256 requires a pinned SMOS_REF."
+    else
+        SMOS_ARCHIVE_URL="https://github.com/jeevan72/smos/archive/refs/heads/${SMOS_BRANCH}.tar.gz"
+        SMOS_LABEL="branch ${SMOS_BRANCH}"
+    fi
+
+    if [ -n "${SMOS_SHA256}" ]; then
+        [ "${#SMOS_SHA256}" -eq 64 ] || fail "SMOS_SHA256 must be a 64-character SHA-256 digest."
+        case "${SMOS_SHA256}" in
+            *[!0123456789abcdefABCDEF]*) fail "SMOS_SHA256 must contain only hexadecimal characters." ;;
+        esac
+    fi
+
+    OS_CODENAME=$(grep -oP 'UBUNTU_CODENAME=\K.*' /etc/os-release 2>/dev/null || true)
+    case "${OS_CODENAME}" in
+        oracular|plucky|resolute) POLKIT_PKG="polkitd pkexec" ;;
+        *) POLKIT_PKG="policykit-1" ;;
+    esac
+
+    REQUIRED_PKGS="python3 python3-gi gir1.2-gtk-4.0 ${POLKIT_PKG} python3-pip python3-venv whiptail curl tar"
+    OPTIONAL_PKGS="dialog git wget flatpak gnome-terminal gnome-shell-extensions gnome-shell-extension-dash-to-panel gnome-shell-extension-ubuntu-dock"
+}
+
+show_preflight() {
+    if [ -n "${SMOS_REF}" ]; then
+        :
+    else
+        ui_warn "Installing from moving branch tip (${SMOS_BRANCH}) without source verification."
+    fi
+    ui_info "SimpleMode OS installer"
+    ui_info "Source: ${SMOS_LABEL}"
+    ui_info "Target: ${SMOS_INSTALL_ROOT}"
+    ui_info "Architecture: $(uname -m)"
+    if [ -e "${SMOS_INSTALL_ROOT}" ]; then
+        ui_info "Existing installation: it will be replaced after staging."
+    else
+        ui_info "Existing installation: none detected."
+    fi
+}
+
+confirm_install() {
+    [ "${SMOS_UI_ENABLED}" = true ] || return 0
+    tty_printf "\nInstall required system packages and SimpleMode now? [y/N] "
+    answer=""
+    if ! tty_read answer; then
+        return 130
+    fi
+    case "${answer}" in
+        y|Y|yes|YES|Yes) return 0 ;;
+        *) tty_printf "Installation cancelled.\n"; return 130 ;;
+    esac
+}
+
 ensure_path() {
     case ":${PATH}:" in
         *":${SMOS_BIN_DIR}:"*) ;;
-        *)
-            export PATH="${SMOS_BIN_DIR}:${PATH}"
-            ;;
+        *) export PATH="${SMOS_BIN_DIR}:${PATH}" ;;
     esac
 
     for rcfile in "${HOME}/.profile" "${HOME}/.bashrc"; do
@@ -65,207 +204,245 @@ ensure_path() {
     done
 }
 
-if [ "$(id -u)" -eq 0 ]; then
-    fail "Do not run this installer as root. Run it as your normal desktop user."
-fi
+install_system_packages() {
+    ui_info "Installing required system packages..."
+    # shellcheck disable=SC2086
+    sudo apt-get update
+    # shellcheck disable=SC2086
+    sudo apt-get install -y ${REQUIRED_PKGS} || fail "Required package installation failed."
 
-command -v curl >/dev/null 2>&1 || fail "curl is required. Install curl and run this command again."
-command -v sudo >/dev/null 2>&1 || fail "sudo is required to install system dependencies."
-command -v apt-get >/dev/null 2>&1 || fail "This installer supports Debian/Ubuntu systems with apt-get."
-command -v tar >/dev/null 2>&1 || fail "tar is required to extract the SimpleMode source."
-command -v sha256sum >/dev/null 2>&1 || fail "sha256sum is required for release verification."
-
-case "$(uname -m)" in
-    x86_64|amd64)
-        LINUTIL_ASSET="linutil"
-        LINUTIL_SHA256="3e7dd8da45b644e7af3ff29bfba391ebd13772865eeefb55ea88a48c74f7d1ff"
-        ;;
-    aarch64|arm64)
-        LINUTIL_ASSET="linutil-aarch64"
-        LINUTIL_SHA256="0504580240adc8977c831d18030469dd3c3848ce8fed3b310d94374899a8b708"
-        ;;
-    *)
-        fail "Unsupported architecture: $(uname -m)."
-        ;;
-esac
-
-if [ -n "${SMOS_REF}" ]; then
-    SMOS_ARCHIVE_URL="https://github.com/jeevan72/smos/archive/${SMOS_REF}.tar.gz"
-    SMOS_LABEL="ref ${SMOS_REF}"
-else
-    SMOS_ARCHIVE_URL="https://github.com/jeevan72/smos/archive/refs/heads/${SMOS_BRANCH}.tar.gz"
-    SMOS_LABEL="branch ${SMOS_BRANCH}"
-    warn "Installing from moving branch tip (${SMOS_BRANCH}). Set SMOS_REF=<commit> for a pinned install."
-fi
-
-info "Installing SimpleMode OS for ${USER} (${SMOS_LABEL})..."
-
-info "Installing required system packages..."
-
-# policykit-1 was renamed to polkitd + pkexec in Ubuntu 24.10+
-POLKIT_PKG="policykit-1"
-OS_CODENAME=$(grep -oP 'UBUNTU_CODENAME=\K.*' /etc/os-release 2>/dev/null || true)
-case "${OS_CODENAME}" in
-    oracular|plucky|resolute) POLKIT_PKG="polkitd pkexec" ;;
-esac
-
-REQUIRED_PKGS="python3 python3-gi gir1.2-gtk-4.0 ${POLKIT_PKG} python3-pip python3-venv whiptail curl tar"
-OPTIONAL_PKGS="dialog git wget flatpak gnome-terminal gnome-shell-extensions gnome-shell-extension-dash-to-panel gnome-shell-extension-ubuntu-dock"
-
-# shellcheck disable=SC2086
-sudo apt-get update
-# shellcheck disable=SC2086
-sudo apt-get install -y ${REQUIRED_PKGS} || fail "Required package installation failed."
-
-for pkg in ${OPTIONAL_PKGS}; do
-    if ! sudo apt-get install -y "${pkg}" >/dev/null 2>&1; then
-        warn "Optional package unavailable: ${pkg}"
-    fi
-done
-
-TMP_ROOT="$(mktemp -d)"
-cleanup() {
-    rm -rf "${TMP_ROOT}"
+    for pkg in ${OPTIONAL_PKGS}; do
+        if ! sudo apt-get install -y "${pkg}" >/dev/null 2>&1; then
+            ui_warn "Optional package unavailable: ${pkg}"
+        fi
+    done
+    ui_step "System packages ready"
 }
-trap cleanup EXIT
 
-ARCHIVE="${TMP_ROOT}/simplemode.tar.gz"
-SOURCE_DIR="${TMP_ROOT}/source"
-STAGE_DIR="${TMP_ROOT}/stage"
+create_transaction_state() {
+    TMP_ROOT="$(mktemp -d)"
+    BACKUP_DIR=""
+    USER_BACKUP_DIR="${TMP_ROOT}/user-backup"
+    USER_STATE_BACKED_UP=false
+    INSTALL_SWAPPED=false
+    INSTALL_FINALIZED=false
+    ARCHIVE="${TMP_ROOT}/simplemode.tar.gz"
+    SOURCE_DIR="${TMP_ROOT}/source"
+    STAGE_DIR="${TMP_ROOT}/stage"
+    trap cleanup 0
+    trap 'exit 130' HUP INT TERM
+}
 
-info "Downloading SimpleMode source..."
-curl -fsSL -o "${ARCHIVE}" "${SMOS_ARCHIVE_URL}" || fail "Could not download SimpleMode source."
-mkdir -p "${SOURCE_DIR}"
-tar -xzf "${ARCHIVE}" -C "${SOURCE_DIR}" --strip-components=1 || fail "Could not extract SimpleMode source."
+backup_user_file() {
+    key="$1"
+    path="$2"
+    mkdir -p "${USER_BACKUP_DIR}"
+    if [ -e "${path}" ] || [ -L "${path}" ]; then
+        cp -a "${path}" "${USER_BACKUP_DIR}/${key}" || fail "Could not back up ${path}."
+        : > "${USER_BACKUP_DIR}/${key}.present"
+    else
+        : > "${USER_BACKUP_DIR}/${key}.absent"
+    fi
+}
 
-mkdir -p "${STAGE_DIR}"
-cp -a "${SOURCE_DIR}/." "${STAGE_DIR}/"
-chmod +x \
-    "${STAGE_DIR}/simplemode-onboarding" \
-    "${STAGE_DIR}/simplemode-wizard.sh" \
-    "${STAGE_DIR}/simplemode-assistant.sh" \
-    "${STAGE_DIR}/run.sh" \
-    "${STAGE_DIR}/install.sh" 2>/dev/null || true
+backup_user_state() {
+    ui_info "Backing up user installation files..."
+    backup_user_file "linutil" "${SMOS_BIN_DIR}/linutil"
+    backup_user_file "simplemode-onboarding" "${SMOS_BIN_DIR}/simplemode-onboarding"
+    backup_user_file "simplemode-wizard" "${SMOS_BIN_DIR}/simplemode-wizard"
+    backup_user_file "simplemode-assistant" "${SMOS_BIN_DIR}/simplemode-assistant"
+    backup_user_file "simplemode" "${SMOS_BIN_DIR}/simplemode"
+    backup_user_file "bashrc" "${HOME}/.bashrc"
+    backup_user_file "profile" "${HOME}/.profile"
+    backup_user_file "desktop-entry" "${SMOS_DESKTOP_DIR}/simplemode-onboarding.desktop"
+    USER_STATE_BACKED_UP=true
+}
 
-if [ -x "${SMOS_INSTALL_ROOT}/venv/bin/python" ]; then
-    cp -a "${SMOS_INSTALL_ROOT}/venv" "${STAGE_DIR}/venv"
-fi
+restore_user_file() {
+    key="$1"
+    path="$2"
+    if [ -f "${USER_BACKUP_DIR}/${key}.present" ]; then
+        rm -f "${path}"
+        mkdir -p "$(dirname "${path}")"
+        cp -a "${USER_BACKUP_DIR}/${key}" "${path}" || true
+    elif [ -f "${USER_BACKUP_DIR}/${key}.absent" ]; then
+        rm -f "${path}"
+    fi
+}
 
-info "Preparing the SimpleMode Python environment..."
-if [ ! -d "${STAGE_DIR}/venv" ]; then
-    python3 -m venv "${STAGE_DIR}/venv"
-fi
-"${STAGE_DIR}/venv/bin/pip" install --quiet --upgrade pip
-"${STAGE_DIR}/venv/bin/pip" install --quiet rapidfuzz rich markdown
+restore_user_state() {
+    restore_user_file "linutil" "${SMOS_BIN_DIR}/linutil"
+    restore_user_file "simplemode-onboarding" "${SMOS_BIN_DIR}/simplemode-onboarding"
+    restore_user_file "simplemode-wizard" "${SMOS_BIN_DIR}/simplemode-wizard"
+    restore_user_file "simplemode-assistant" "${SMOS_BIN_DIR}/simplemode-assistant"
+    restore_user_file "simplemode" "${SMOS_BIN_DIR}/simplemode"
+    restore_user_file "bashrc" "${HOME}/.bashrc"
+    restore_user_file "profile" "${HOME}/.profile"
+    restore_user_file "desktop-entry" "${SMOS_DESKTOP_DIR}/simplemode-onboarding.desktop"
+}
 
-mkdir -p "$(dirname "${SMOS_INSTALL_ROOT}")"
-if [ -e "${SMOS_INSTALL_ROOT}" ]; then
-    BACKUP_DIR="${SMOS_INSTALL_ROOT}.bak.$$"
-    mv "${SMOS_INSTALL_ROOT}" "${BACKUP_DIR}"
+cleanup() {
+    if [ "${USER_STATE_BACKED_UP:-false}" = true ] && [ "${INSTALL_FINALIZED:-false}" != true ]; then
+        restore_user_state
+    fi
+    if [ "${INSTALL_SWAPPED:-false}" = true ]; then
+        rm -rf "${SMOS_INSTALL_ROOT}"
+        if [ -n "${BACKUP_DIR:-}" ] && [ -d "${BACKUP_DIR}" ]; then
+            mv "${BACKUP_DIR}" "${SMOS_INSTALL_ROOT}"
+            printf '%b\n' "${YELLOW}Previous SimpleMode installation restored after failure.${RC}" >&2
+        fi
+    fi
+    if [ -n "${TMP_ROOT:-}" ]; then
+        rm -rf "${TMP_ROOT}"
+    fi
+}
+
+download_source() {
+    ui_info "Downloading SimpleMode source..."
+    curl -fsSL -o "${ARCHIVE}" "${SMOS_ARCHIVE_URL}" || fail "Could not download SimpleMode source."
+    if [ -n "${SMOS_SHA256}" ]; then
+        printf '%s  %s\n' "${SMOS_SHA256}" "${ARCHIVE}" | sha256sum -c - >/dev/null 2>&1 \
+            || fail "SimpleMode source checksum verification failed."
+        ui_step "Source archive checksum verified"
+    else
+        ui_warn "Source archive downloaded without checksum verification."
+    fi
+}
+
+extract_and_validate_source() {
+    ui_info "Validating and extracting source archive..."
+    mkdir -p "${SOURCE_DIR}"
+    ARCHIVE_ENTRIES="${TMP_ROOT}/archive-entries"
+    tar -tzf "${ARCHIVE}" > "${ARCHIVE_ENTRIES}" || fail "Could not inspect SimpleMode source archive."
+    awk '
+        BEGIN { ok = 1 }
+        /^\// || /(^|\/)\.\.($|\/)/ || /(^|\/)\.git(\/|$)/ { ok = 0; exit }
+        END { exit ok ? 0 : 1 }
+    ' "${ARCHIVE_ENTRIES}" || fail "SimpleMode source archive contains unsafe entries."
+    tar -tvzf "${ARCHIVE}" | awk '$1 ~ /^[lh]/ { bad = 1 } END { exit bad ? 1 : 0 }' \
+        || fail "SimpleMode source archive contains links."
+    TOP_LEVEL=$(awk -F/ 'NF { print $1; exit }' "${ARCHIVE_ENTRIES}")
+    [ -n "${TOP_LEVEL}" ] || fail "SimpleMode source archive is empty."
+    awk -F/ -v root="${TOP_LEVEL}" 'NF && $1 != root { bad = 1 } END { exit bad ? 1 : 0 }' "${ARCHIVE_ENTRIES}" \
+        || fail "SimpleMode source archive has an invalid layout."
+    tar -xzf "${ARCHIVE}" -C "${SOURCE_DIR}" --strip-components=1 || fail "Could not extract SimpleMode source."
+
+    mkdir -p "${STAGE_DIR}"
+    cp -a "${SOURCE_DIR}/." "${STAGE_DIR}/"
+    [ -f "${STAGE_DIR}/simplemode-onboarding" ] || fail "Source archive has an invalid layout."
+    [ -f "${STAGE_DIR}/onboarding/app.py" ] || fail "Source archive is missing onboarding files."
+    [ -f "${STAGE_DIR}/requirements.txt" ] || fail "Source archive is missing runtime requirements."
+    chmod +x \
+        "${STAGE_DIR}/simplemode-onboarding" \
+        "${STAGE_DIR}/simplemode-wizard.sh" \
+        "${STAGE_DIR}/simplemode-assistant.sh" \
+        "${STAGE_DIR}/run.sh" \
+        "${STAGE_DIR}/install.sh" 2>/dev/null || true
+    ui_step "Source archive validated"
+}
+
+prepare_python_environment() {
+    ui_info "Preparing the SimpleMode Python environment..."
+    python3 -m venv "${STAGE_DIR}/venv" || fail "Could not create the SimpleMode Python environment."
+    "${STAGE_DIR}/venv/bin/pip" install --quiet --upgrade pip || fail "Could not update pip."
+    "${STAGE_DIR}/venv/bin/pip" install --quiet -r "${STAGE_DIR}/requirements.txt" \
+        || fail "Could not install Python dependencies."
+    ui_step "Python environment ready"
+}
+
+install_linutil() {
+    ui_info "Verifying Linutil system toolbox..."
+    mkdir -p "${SMOS_BIN_DIR}"
+    LINUTIL_TARGET="${SMOS_BIN_DIR}/linutil"
+    LINUTIL_TMP="${TMP_ROOT}/linutil"
+    if [ -f "${LINUTIL_TARGET}" ] && printf '%s  %s\n' "${LINUTIL_SHA256}" "${LINUTIL_TARGET}" | sha256sum -c - >/dev/null 2>&1; then
+        ui_step "Linutil ${LINUTIL_VERSION} already verified"
+        return 0
+    fi
+    if ! curl -fsSL -o "${LINUTIL_TMP}" "${LINUTIL_RELEASE_BASE}/${LINUTIL_ASSET}"; then
+        fail "Could not download Linutil."
+    fi
+    printf '%s  %s\n' "${LINUTIL_SHA256}" "${LINUTIL_TMP}" | sha256sum -c - >/dev/null 2>&1 \
+        || fail "Linutil checksum verification failed."
+    install -m 0755 "${LINUTIL_TMP}" "${LINUTIL_TARGET}" || fail "Could not install Linutil."
+    ui_step "Linutil installed and verified"
+}
+
+swap_installation() {
+    ui_info "Activating staged installation..."
+    mkdir -p "$(dirname "${SMOS_INSTALL_ROOT}")"
+    if [ -e "${SMOS_INSTALL_ROOT}" ]; then
+        BACKUP_DIR="${SMOS_INSTALL_ROOT}.bak.$$"
+        mv "${SMOS_INSTALL_ROOT}" "${BACKUP_DIR}" \
+            || fail "Could not stage the existing SimpleMode install."
+    fi
     if ! mv "${STAGE_DIR}" "${SMOS_INSTALL_ROOT}"; then
-        mv "${BACKUP_DIR}" "${SMOS_INSTALL_ROOT}"
+        [ -n "${BACKUP_DIR}" ] && mv "${BACKUP_DIR}" "${SMOS_INSTALL_ROOT}"
         fail "Could not replace the existing SimpleMode install."
     fi
-    rm -rf "${BACKUP_DIR}"
-else
-    mv "${STAGE_DIR}" "${SMOS_INSTALL_ROOT}"
-fi
+    INSTALL_SWAPPED=true
+    ui_step "SimpleMode files installed"
+}
 
-info "Installing Linutil system toolbox..."
-mkdir -p "${SMOS_BIN_DIR}"
-LINUTIL_TARGET="${SMOS_BIN_DIR}/linutil"
-if [ ! -f "${LINUTIL_TARGET}" ] || ! printf '%s  %s\n' "${LINUTIL_SHA256}" "${LINUTIL_TARGET}" | sha256sum -c - >/dev/null 2>&1; then
-    LINUTIL_TMP="${TMP_ROOT}/linutil"
-    curl -fsSL -o "${LINUTIL_TMP}" "${LINUTIL_RELEASE_BASE}/${LINUTIL_ASSET}" || fail "Could not download Linutil."
-    printf '%s  %s\n' "${LINUTIL_SHA256}" "${LINUTIL_TMP}" | sha256sum -c - >/dev/null 2>&1 || fail "Linutil checksum verification failed."
-    install -m 0755 "${LINUTIL_TMP}" "${LINUTIL_TARGET}"
-fi
-
-cat > "${SMOS_BIN_DIR}/simplemode-onboarding" <<EOF
+generate_launchers() {
+    ui_info "Generating user launchers..."
+    cat > "${SMOS_BIN_DIR}/simplemode-onboarding" <<EOF
 #!/bin/sh
 set -e
 export PYTHONPATH="${SMOS_INSTALL_ROOT}:\${PYTHONPATH:-}"
-exec python3 -m onboarding.app "\$@"
+exec "${SMOS_INSTALL_ROOT}/venv/bin/python" -m onboarding.app "\$@"
 EOF
 
-cat > "${SMOS_BIN_DIR}/simplemode-wizard" <<EOF
+    cat > "${SMOS_BIN_DIR}/simplemode-wizard" <<EOF
 #!/bin/sh
+set -e
 exec bash "${SMOS_INSTALL_ROOT}/simplemode-wizard.sh" "\$@"
 EOF
 
-cat > "${SMOS_INSTALL_ROOT}/bin/read-mode.py" <<'EOF'
-#!/usr/bin/env python3
-import json
-import re
-import sys
-from pathlib import Path
-
-valid = {"elder", "beginner", "advanced"}
-home = Path.home()
-json_path = home / ".config" / "simplemode" / "profile.json"
-shell_path = home / ".simplemode-profile"
-
-if json_path.is_file():
-    try:
-        data = json.loads(json_path.read_text(encoding="utf-8"))
-        mode = str(data.get("user_type", "beginner"))
-        print(mode if mode in valid else "beginner")
-        raise SystemExit(0)
-    except (OSError, json.JSONDecodeError, TypeError, ValueError):
-        pass
-
-if shell_path.is_file():
-    text = shell_path.read_text(encoding="utf-8", errors="replace")
-    match = re.search(r"(?m)^USER_TYPE=(elder|beginner|advanced)\s*$", text)
-    if match:
-        print(match.group(1))
-        raise SystemExit(0)
-
-print("beginner")
-EOF
-chmod 0755 "${SMOS_INSTALL_ROOT}/bin/read-mode.py"
-
-cat > "${SMOS_BIN_DIR}/simplemode-assistant" <<EOF
+    cat > "${SMOS_BIN_DIR}/simplemode-assistant" <<EOF
 #!/bin/sh
 set -e
-MODE=\$("${SMOS_INSTALL_ROOT}/venv/bin/python" "${SMOS_INSTALL_ROOT}/bin/read-mode.py")
+MODE=\$(PYTHONPATH="${SMOS_INSTALL_ROOT}:\${PYTHONPATH:-}" "${SMOS_INSTALL_ROOT}/venv/bin/python" -m onboarding.profile --user-type)
 exec "${SMOS_INSTALL_ROOT}/venv/bin/python" "${SMOS_INSTALL_ROOT}/assistant/assistant.py" \\
     --knowledge "${SMOS_INSTALL_ROOT}/knowledge" \\
     --mode "\$MODE" "\$@"
 EOF
 
-cat > "${SMOS_BIN_DIR}/simplemode" <<SMLAFEOF
+    cat > "${SMOS_BIN_DIR}/simplemode" <<EOF
 #!/bin/sh
 set -e
-PROFILE="\${HOME}/.simplemode-profile"
-if [ ! -f "\${PROFILE}" ]; then
-    printf "\033[1;36mNo configuration found. Launching Onboarding Wizard...\033[0m\n"
-    exec bash "${SMOS_INSTALL_ROOT}/simplemode-wizard.sh"
+if ! PYTHONPATH="${SMOS_INSTALL_ROOT}:\${PYTHONPATH:-}" "${SMOS_INSTALL_ROOT}/venv/bin/python" -m onboarding.profile --valid >/dev/null 2>&1; then
+    printf '%s\n' 'No valid configuration found. Launching Onboarding Wizard...'
+    if [ -n "\${DISPLAY:-}\${WAYLAND_DISPLAY:-}" ]; then
+        if "${SMOS_BIN_DIR}/simplemode-onboarding" "\$@"; then
+            exit 0
+        fi
+    fi
+    exec "${SMOS_BIN_DIR}/simplemode-wizard" --skip-desktop
 fi
-MODE=\$("${SMOS_INSTALL_ROOT}/venv/bin/python" "${SMOS_INSTALL_ROOT}/bin/read-mode.py")
+MODE=\$(PYTHONPATH="${SMOS_INSTALL_ROOT}:\${PYTHONPATH:-}" "${SMOS_INSTALL_ROOT}/venv/bin/python" -m onboarding.profile --user-type)
 exec "${SMOS_INSTALL_ROOT}/venv/bin/python" "${SMOS_INSTALL_ROOT}/assistant/assistant.py" \\
     --knowledge "${SMOS_INSTALL_ROOT}/knowledge" \\
-    --mode "\${MODE}" "\$@"
-SMLAFEOF
+    --mode "\$MODE" "\$@"
+EOF
 
-chmod 0755 \
-    "${SMOS_BIN_DIR}/simplemode-onboarding" \
-    "${SMOS_BIN_DIR}/simplemode-wizard" \
-    "${SMOS_BIN_DIR}/simplemode-assistant" \
-    "${SMOS_BIN_DIR}/simplemode"
-
-info "Configuring command interceptor for typo correction..."
+    chmod 0755 \
+        "${SMOS_BIN_DIR}/simplemode-onboarding" \
+        "${SMOS_BIN_DIR}/simplemode-wizard" \
+        "${SMOS_BIN_DIR}/simplemode-assistant" \
+        "${SMOS_BIN_DIR}/simplemode"
+    ui_step "Launchers generated"
+}
 
 configure_interceptor() {
-    local rcfile="$1"
-    local marker="SimpleMode OS command interceptor"
-    if grep -Fqs "${marker}" "${rcfile}" 2>/dev/null; then
-        return 0
-    fi
-    if [ ! -f "${rcfile}" ]; then
-        touch "${rcfile}"
-    fi
-    cat >> "${rcfile}" <<INTERCEPTOR
+    ui_info "Configuring Bash command interceptor..."
+    rcfile="${HOME}/.bashrc"
+    marker="SimpleMode OS command interceptor"
+    if ! grep -Fqs "${marker}" "${rcfile}" 2>/dev/null; then
+        if [ ! -f "${rcfile}" ]; then
+            touch "${rcfile}"
+        fi
+        cat >> "${rcfile}" <<INTERCEPTOR
 
 # --- ${marker} ---
 if [ -f "${SMOS_INSTALL_ROOT}/assistant/interceptor.py" ]; then
@@ -278,60 +455,161 @@ if [ -f "${SMOS_INSTALL_ROOT}/assistant/interceptor.py" ]; then
         if [ \$_smos_rc -eq 127 ] && declare -f original_command_not_found_handle >/dev/null 2>&1; then
             original_command_not_found_handle "\$@"
         elif [ \$_smos_rc -eq 127 ]; then
-            printf 'bash: %s: command not found\n' "\$1" >&2
+            printf 'bash: %s: command not found\\n' "\$1" >&2
         fi
         return \$_smos_rc
     }
 fi
 INTERCEPTOR
+    fi
+    ui_step "Bash interceptor configured"
 }
 
-configure_interceptor "${HOME}/.bashrc"
-if command -v zsh >/dev/null 2>&1; then
-    configure_interceptor "${HOME}/.zshrc"
-fi
-
-mkdir -p "${SMOS_DESKTOP_DIR}"
-cat > "${SMOS_DESKTOP_DIR}/simplemode-onboarding.desktop" <<EOF
+install_desktop_entry() {
+    ui_info "Installing desktop menu entry..."
+    mkdir -p "${SMOS_DESKTOP_DIR}"
+    desktop_exec=$(printf '%s' "${SMOS_BIN_DIR}/simplemode-onboarding" | sed 's/[\\ ]/\\\\&/g')
+    cat > "${SMOS_DESKTOP_DIR}/simplemode-onboarding.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=SimpleMode setup
 Comment=Choose your desktop style, accessibility mode, and software
-Exec=${SMOS_BIN_DIR}/simplemode-onboarding
+TryExec=${desktop_exec}
+Exec=${desktop_exec}
 Icon=preferences-desktop
 Terminal=false
+StartupNotify=true
 Categories=Settings;System;
 Keywords=SimpleMode;setup;onboarding;desktop;
 EOF
 
-if command -v update-desktop-database >/dev/null 2>&1; then
-    update-desktop-database "${SMOS_DESKTOP_DIR}" >/dev/null 2>&1 || true
+    if command -v update-desktop-database >/dev/null 2>&1; then
+        update-desktop-database "${SMOS_DESKTOP_DIR}" >/dev/null 2>&1 || true
+    fi
+    ui_step "Desktop entry installed"
+}
+
+run_smoke_checks() {
+    ui_info "Running install smoke checks..."
+    [ -f "${SMOS_INSTALL_ROOT}/onboarding/catalog.toml" ] || fail "Missing onboarding catalog after install."
+    [ -f "${SMOS_INSTALL_ROOT}/onboarding/app.py" ] || fail "Missing onboarding app after install."
+    [ -f "${SMOS_INSTALL_ROOT}/onboarding/profile.py" ] || fail "Missing profile module after install."
+    [ -f "${SMOS_INSTALL_ROOT}/assistant/interceptor.py" ] || fail "Missing interceptor after install."
+    [ -x "${SMOS_BIN_DIR}/simplemode-onboarding" ] || fail "Onboarding launcher is not executable."
+    [ -x "${SMOS_BIN_DIR}/simplemode-wizard" ] || fail "Wizard launcher is not executable."
+    [ -x "${SMOS_BIN_DIR}/simplemode-assistant" ] || fail "Assistant launcher is not executable."
+    [ -x "${SMOS_BIN_DIR}/simplemode" ] || fail "SimpleMode launcher is not executable."
+    [ -x "${LINUTIL_TARGET}" ] || fail "Linutil is not executable."
+    PYTHONPATH="${SMOS_INSTALL_ROOT}" "${SMOS_INSTALL_ROOT}/venv/bin/python" \
+        -c 'import onboarding.profile, onboarding.software, onboarding.desktop' \
+        || fail "SimpleMode Python package import failed."
+    grep -Fqs "SimpleMode OS command interceptor" "${HOME}/.bashrc" \
+        || fail "Command interceptor not configured in .bashrc."
+    ui_step "Install smoke checks passed"
+}
+
+finalize_installation() {
+    if [ -n "${BACKUP_DIR}" ]; then
+        rm -rf "${BACKUP_DIR}"
+        BACKUP_DIR=""
+    fi
+    INSTALL_SWAPPED=false
+    INSTALL_FINALIZED=true
+    success "SimpleMode OS installed successfully."
+}
+
+profile_is_valid() {
+    PYTHONPATH="${SMOS_INSTALL_ROOT}" "${SMOS_INSTALL_ROOT}/venv/bin/python" \
+        -m onboarding.profile --valid >/dev/null 2>&1
+}
+
+graphical_session_usable() {
+    [ -n "${DISPLAY:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ]
+    [ -x "${SMOS_BIN_DIR}/simplemode-onboarding" ]
+}
+
+offer_onboarding() {
+    if [ "${SMOS_INTERACTIVE}" = never ]; then
+        info "Onboarding skipped (SMOS_INTERACTIVE=never)."
+        return 0
+    fi
+    if profile_is_valid; then
+        success "Existing SimpleMode profile detected; onboarding skipped."
+        return 0
+    fi
+    if [ "${SMOS_UI_ENABLED}" != true ]; then
+        info "Onboarding skipped because no interactive terminal is available."
+        return 0
+    fi
+
+    tty_printf "\nLaunch SimpleMode onboarding now? [Y/n] "
+    answer=""
+    if ! tty_read answer; then
+        ui_warn "Onboarding skipped; run simplemode-onboarding later."
+        return 0
+    fi
+    case "${answer}" in
+        n|N|no|NO|No)
+            ui_info "Onboarding declined. Run simplemode-onboarding later."
+            return 0
+            ;;
+        ""|y|Y|yes|YES|Yes) ;;
+        *)
+            ui_warn "Unrecognized response; onboarding skipped."
+            return 0
+            ;;
+    esac
+
+    if graphical_session_usable; then
+        ui_info "Launching graphical onboarding..."
+        if "${SMOS_BIN_DIR}/simplemode-onboarding" </dev/tty >/dev/tty 2>&1 && profile_is_valid; then
+            success "Graphical onboarding completed."
+            return 0
+        fi
+        ui_warn "Graphical onboarding was unavailable or incomplete."
+    fi
+
+    if terminal_available; then
+        ui_info "Launching terminal onboarding fallback..."
+        if graphical_session_usable; then
+            if "${SMOS_BIN_DIR}/simplemode-wizard" </dev/tty >/dev/tty 2>&1 && profile_is_valid; then
+                success "Terminal onboarding completed."
+                return 0
+            fi
+        elif "${SMOS_BIN_DIR}/simplemode-wizard" --skip-desktop </dev/tty >/dev/tty 2>&1 && profile_is_valid; then
+            success "Terminal onboarding completed without desktop changes."
+            return 0
+        fi
+    fi
+    ui_warn "Onboarding was not completed. Run simplemode-onboarding or simplemode-wizard later."
+    return 0
+}
+
+configure_interactive_mode
+preflight_environment
+show_preflight
+if ! confirm_install; then
+    exit 130
 fi
 
+install_system_packages
+create_transaction_state
+download_source
+extract_and_validate_source
+prepare_python_environment
+backup_user_state
+install_linutil
+swap_installation
+generate_launchers
+configure_interceptor
+install_desktop_entry
 ensure_path
+run_smoke_checks
+finalize_installation
+offer_onboarding
 
-info "Running install smoke checks..."
-[ -f "${SMOS_INSTALL_ROOT}/onboarding/catalog.toml" ] || fail "Missing onboarding catalog after install."
-[ -f "${SMOS_INSTALL_ROOT}/onboarding/app.py" ] || fail "Missing onboarding app after install."
-[ -f "${SMOS_INSTALL_ROOT}/assistant/interceptor.py" ] || fail "Missing interceptor after install."
-[ -x "${SMOS_BIN_DIR}/simplemode-onboarding" ] || fail "Onboarding launcher is not executable."
-[ -x "${SMOS_BIN_DIR}/simplemode-wizard" ] || fail "Wizard launcher is not executable."
-[ -x "${SMOS_BIN_DIR}/simplemode-assistant" ] || fail "Assistant launcher is not executable."
-[ -x "${SMOS_BIN_DIR}/simplemode" ] || fail "SimpleMode launcher is not executable."
-[ -x "${LINUTIL_TARGET}" ] || fail "Linutil is not executable."
-PYTHONPATH="${SMOS_INSTALL_ROOT}" python3 -c 'import onboarding.profile, onboarding.software, onboarding.desktop' \
-    || fail "SimpleMode Python package import failed."
-grep -Fqs "SimpleMode OS command interceptor" "${HOME}/.bashrc" \
-    || fail "Command interceptor not configured in .bashrc."
-
-success "SimpleMode OS installed."
-printf "%b\n" "${YELLOW}Launch setup now:${RC}"
+printf "%b\n" "${YELLOW}Launch commands:${RC}"
 printf "  %s\n" "${SMOS_BIN_DIR}/simplemode-onboarding"
-printf "%b\n" "${YELLOW}Or, after opening a new terminal:${RC}"
-printf "  simplemode\n"
-printf "  simplemode-onboarding\n"
-printf "  simplemode-wizard\n"
-printf "  simplemode-assistant\n"
-printf "  linutil\n"
-printf "%b\n" "${YELLOW}App menu entry: SimpleMode setup${RC}"
-printf "%b\n" "${YELLOW}Pinned install: SMOS_REF=<git-commit> curl -fsSL https://raw.githubusercontent.com/jeevan72/smos/main/install.sh | sh${RC}"
+printf "  %s\n" "${SMOS_BIN_DIR}/simplemode-wizard"
+printf "  simplemode"
+printf "%b\n" "${YELLOW}Pinned install: SMOS_REF=<git-commit> SMOS_SHA256=<sha256> curl -fsSL https://raw.githubusercontent.com/jeevan72/smos/main/install.sh | sh${RC}"

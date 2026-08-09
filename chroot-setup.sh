@@ -140,16 +140,13 @@ echo "[✓] Python environment set up"
 
 # Create launcher script in /usr/local/bin
 cat > /usr/local/bin/simplemode-assistant <<'LAUNCHEOF'
-#!/bin/bash
-source /opt/simplemode/venv/bin/activate
-PROFILE_MODE="beginner"
-if [ -f "$HOME/.simplemode-profile" ]; then
-    source "$HOME/.simplemode-profile"
-    PROFILE_MODE="${USER_TYPE:-beginner}"
-fi
-python3 /opt/simplemode/assistant/assistant.py \
+#!/bin/sh
+set -e
+MODE=$(PYTHONPATH="/opt/simplemode${PYTHONPATH:+:$PYTHONPATH}" /opt/simplemode/venv/bin/python \
+    -m onboarding.profile --user-type)
+exec /opt/simplemode/venv/bin/python /opt/simplemode/assistant/assistant.py \
     --knowledge /opt/simplemode/knowledge \
-    --mode "$PROFILE_MODE"
+    --mode "$MODE" "$@"
 LAUNCHEOF
 chmod +x /usr/local/bin/simplemode-assistant
 
@@ -160,9 +157,10 @@ WIZEOF
 chmod +x /usr/local/bin/simplemode-wizard
 
 cat > /usr/local/bin/simplemode-onboarding <<'GUIEOF'
-#!/bin/bash
+#!/bin/sh
+set -e
 export PYTHONPATH="/opt/simplemode:${PYTHONPATH:-}"
-exec python3 -m onboarding.app "$@"
+exec /opt/simplemode/venv/bin/python -m onboarding.app "$@"
 GUIEOF
 chmod +x /usr/local/bin/simplemode-onboarding
 
