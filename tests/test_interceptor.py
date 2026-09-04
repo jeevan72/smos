@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from . import interceptor
+from aie import interceptor
 
 
 def test_find_match_is_deterministic() -> None:

@@ -5,10 +5,7 @@ import shutil
 import subprocess
 import sys
 
-try:
-    from .safety import SafetyLevel, evaluate_argv
-except ImportError:  # The interceptor is also executed directly from Bash.
-    from safety import SafetyLevel, evaluate_argv
+from .safety import SafetyLevel, evaluate_argv
 
 # Mapping from recognized command keywords to suggested commands. The hook is a
 # command-not-found helper only: it never executes a suggestion or escalates

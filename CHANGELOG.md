@@ -1,0 +1,26 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-09-04
+
+### Added
+- Initial package skeleton and `src/` layout (`src/aie/`).
+- Offline-first terminal assistant CLI launcher (`aie`).
+- Deterministic command safety gate (`safety.py`) enforcing `SAFE`, `CONFIRM`, and `BLOCK` policies.
+- Fail-closed security design preventing unconfirmed command execution and shell injection.
+- TF-IDF intent classification engine (`intents.py`) for package management and troubleshooting routing.
+- In-memory lexical RAG retrieval system (`rag.py`) with paragraph-level chunking and stop-word filtering.
+- Dual answer providers (`providers.py`): local Ollama model (`qwen3.5:0.8b`) and extractive offline pass-through.
+- Read-only system context collector (`system_context.py`) for non-destructive diagnostic fact gathering.
+- Command-line typo tolerance and shell interceptor hook (`interceptor.py`).
+- User profile detection and persistence (`profile.py`) supporting beginner, elder, and advanced modes.
+- Curated Linux markdown knowledge base in `knowledge/` with index routing.
+- Continuous Integration (CI) pipeline with automated testing and linting.
+- Pre-commit hooks for code formatting, linting, and type verification (`ruff`, `mypy`).
+- Documentation scaffolding including `README.md`, `ARCHITECTURE.md`, `CONTRIBUTING.md`, and `SECURITY.md`.

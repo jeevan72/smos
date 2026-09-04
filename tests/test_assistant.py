@@ -2,8 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from . import providers as providers_module
-from .assistant import (
+from aie import providers as providers_module
+from aie.assistant import (
     PageTree,
     SimpleModeAssistant,
     correction_candidate,
@@ -12,12 +12,12 @@ from .assistant import (
     parse_control_command,
     package_plan,
 )
-from .providers import ExtractiveProvider, OllamaProvider, build_provider
-from .rag import LocalRag, RagRouter
-from .system_context import SystemContextCollector
+from aie.providers import ExtractiveProvider, OllamaProvider, build_provider
+from aie.rag import LocalRag, RagRouter
+from aie.system_context import SystemContextCollector
 
 
-KNOWLEDGE = Path(__file__).resolve().parent.parent / "knowledge"
+KNOWLEDGE = Path(__file__).resolve().parent.parent / "src" / "aie" / "knowledge"
 
 
 def test_control_commands_are_explicit() -> None:
@@ -171,7 +171,7 @@ def test_compact_qwen_is_the_default_local_model() -> None:
 
 
 def test_package_plan_is_fast_and_requires_confirmation(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("assistant.assistant.shutil.which", lambda command: None)
+    monkeypatch.setattr("aie.assistant.shutil.which", lambda command: None)
     calls: list[tuple[str, ...]] = []
     assistant = SimpleModeAssistant(
         str(KNOWLEDGE),
@@ -185,7 +185,7 @@ def test_package_plan_is_fast_and_requires_confirmation(monkeypatch: pytest.Monk
 
 
 def test_package_plan_accepts_boolean_confirmation(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("assistant.assistant.shutil.which", lambda command: None)
+    monkeypatch.setattr("aie.assistant.shutil.which", lambda command: None)
     calls: list[tuple[str, ...]] = []
     assistant = SimpleModeAssistant(
         str(KNOWLEDGE),
@@ -198,13 +198,13 @@ def test_package_plan_accepts_boolean_confirmation(monkeypatch: pytest.MonkeyPat
 
 
 def test_package_plan_prefers_nala_after_bootstrap(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("assistant.assistant.shutil.which", lambda command: "/usr/bin/nala" if command == "nala" else None)
+    monkeypatch.setattr("aie.assistant.shutil.which", lambda command: "/usr/bin/nala" if command == "nala" else None)
     assert package_plan("install cmake").argv == ("sudo", "nala", "install", "cmake")
     assert package_plan("install nala").argv == ("sudo", "apt", "install", "nala")
 
 
 def test_update_plan_runs_update_then_upgrade(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("assistant.assistant.shutil.which", lambda command: "/usr/bin/nala" if command == "nala" else None)
+    monkeypatch.setattr("aie.assistant.shutil.which", lambda command: "/usr/bin/nala" if command == "nala" else None)
     plan = package_plan("update")
     assert plan is not None
     assert plan.commands == (("sudo", "nala", "update"), ("sudo", "nala", "upgrade"))

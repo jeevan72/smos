@@ -1,4 +1,4 @@
-from .intents import RequestKind, TfidfIntentClassifier, classify_request
+from aie.intents import RequestKind, TfidfIntentClassifier, classify_request
 
 
 def test_classifier_routes_core_requests() -> None:

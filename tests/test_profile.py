@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from .profile import Profile, has_valid_profile, load_profile, save_profile
+from aie.profile import Profile, has_valid_profile, load_profile, save_profile
 
 
 def test_profile_round_trip(tmp_path: Path) -> None:
@@ -40,7 +40,7 @@ def test_legacy_profile_is_parsed_as_data(tmp_path: Path) -> None:
         encoding="utf-8",
     )
 
-    from .profile import read_legacy_profile, read_user_type
+    from aie.profile import read_legacy_profile, read_user_type
 
     assert read_legacy_profile(tmp_path) == {"USER_TYPE": "elder", "DESKTOP_STYLE": "linux"}
     assert read_user_type(tmp_path) == "elder"
@@ -53,7 +53,7 @@ def test_legacy_profile_rejects_invalid_values(tmp_path: Path) -> None:
         encoding="utf-8",
     )
 
-    from .profile import read_legacy_profile
+    from aie.profile import read_legacy_profile
 
     assert read_legacy_profile(tmp_path) == {"DESKTOP_STYLE": "linux"}
     assert not has_valid_profile(tmp_path)

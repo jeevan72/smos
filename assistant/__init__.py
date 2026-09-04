@@ -1,1 +1,0 @@
-"""SimpleMode terminal assistant components."""

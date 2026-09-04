@@ -1,27 +1,28 @@
 #!/bin/sh
-# SimpleMode's short AI assistant command.
+# AIE — Offline-first local AI terminal assistant.
 # Use `aie hello` (without a leading slash); `/aie` is an absolute filesystem path.
 
 set -e
 
 LAUNCHER_PATH="$(readlink -f "$0")"
 PROJECT_DIR="$(cd "$(dirname "${LAUNCHER_PATH}")" && pwd)"
+
+# Prefer the project venv; fall back to system python.
 PYTHON_BIN="${PROJECT_DIR}/venv/bin/python"
-if [ ! -x "${PYTHON_BIN}" ] || ! "${PYTHON_BIN}" -c "import rich" >/dev/null 2>&1; then
+if [ ! -x "${PYTHON_BIN}" ] || ! "${PYTHON_BIN}" -c "import aie" >/dev/null 2>&1; then
     PYTHON_BIN="python3"
 fi
 
-MODE="beginner"
-if [ -f "${HOME}/.config/simplemode/profile.json" ] || [ -f "${HOME}/.simplemode-profile" ]; then
-    MODE=$(PYTHONPATH="${PROJECT_DIR}${PYTHONPATH:+:$PYTHONPATH}" "${PYTHON_BIN}" -m onboarding.profile --user-type)
-fi
+# Ensure src/ is importable when running from a git checkout without pip install -e.
+PYTHONPATH="${PROJECT_DIR}/src${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONPATH
 
 PROVIDER="${AIE_PROVIDER:-ollama}"
 
 if [ "$#" -gt 0 ]; then
-    exec "${PYTHON_BIN}" "${PROJECT_DIR}/assistant/assistant.py" \
-        --knowledge "${PROJECT_DIR}/knowledge" --mode "${MODE}" --provider "${PROVIDER}" --ask "$*"
+    exec "${PYTHON_BIN}" -m aie.assistant \
+        --knowledge "${PROJECT_DIR}/src/aie/knowledge" --provider "${PROVIDER}" --ask "$*"
 fi
 
-exec "${PYTHON_BIN}" "${PROJECT_DIR}/assistant/assistant.py" \
-    --knowledge "${PROJECT_DIR}/knowledge" --mode "${MODE}" --provider "${PROVIDER}"
+exec "${PYTHON_BIN}" -m aie.assistant \
+    --knowledge "${PROJECT_DIR}/src/aie/knowledge" --provider "${PROVIDER}"

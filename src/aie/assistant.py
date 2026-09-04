@@ -18,18 +18,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterable
 
-try:
-    from .intents import DEFAULT_CLASSIFIER, RequestKind, classify_request
-    from .providers import AnswerProvider, DEFAULT_MODEL, ExtractiveProvider, build_provider
-    from .rag import LocalRag, RagChunk, RagRouter
-    from .system_context import SystemContextCollector, SystemFact
-    from .safety import SafetyLevel, confirm, evaluate_argv
-except ImportError:  # Direct execution from the installed assistant directory.
-    from intents import DEFAULT_CLASSIFIER, RequestKind, classify_request
-    from providers import AnswerProvider, DEFAULT_MODEL, ExtractiveProvider, build_provider
-    from rag import LocalRag, RagChunk, RagRouter
-    from system_context import SystemContextCollector, SystemFact
-    from safety import SafetyLevel, confirm, evaluate_argv
+from .intents import DEFAULT_CLASSIFIER, RequestKind, classify_request
+from .providers import AnswerProvider, DEFAULT_MODEL, ExtractiveProvider, build_provider
+from .rag import LocalRag, RagChunk, RagRouter
+from .system_context import SystemContextCollector, SystemFact
+from .safety import SafetyLevel, confirm, evaluate_argv
 
 try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")

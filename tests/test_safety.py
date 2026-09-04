@@ -1,4 +1,4 @@
-from .safety import SafetyLevel, confirm, evaluate_argv
+from aie.safety import SafetyLevel, confirm, evaluate_argv
 
 
 def test_read_only_commands_are_safe() -> None:
