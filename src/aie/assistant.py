@@ -443,18 +443,69 @@ def _safe_text(value: str) -> Text:
 
 
 class SimpleModeAssistant:
-    def __init__(self, knowledge_dir: str, mode: str = "beginner", confirm_fn: Callable[[str], str] | None = None, provider: AnswerProvider | None = None, rag_knowledge_dirs: Iterable[str | Path] = (), system_context: SystemContextCollector | None = None, action_confirm_fn: Callable[[str], str] | None = None, action_runner: Callable[[tuple[str, ...]], int] | None = None):
-        self.pagetree = PageTree(knowledge_dir)
+    def __init__(
+        self,
+        knowledge_dir: str,
+        mode: str = "beginner",
+        confirm_fn: Callable[[str], str] | None = None,
+        provider: AnswerProvider | None = None,
+        rag_knowledge_dirs: Iterable[str | Path] = (),
+        system_context: SystemContextCollector | None = None,
+        action_confirm_fn: Callable[[str], str] | None = None,
+        action_runner: Callable[[tuple[str, ...]], int] | None = None,
+    ):
+        self.knowledge_dir = knowledge_dir
         self.mode = mode
         self.history: list[dict[str, object]] = []
         self.confirm_fn = confirm_fn or (lambda prompt: Prompt.ask(prompt, choices=["y", "n"], default="y"))
-        self.provider = provider or build_provider()
-        knowledge_roots = (knowledge_dir, *rag_knowledge_dirs)
-        self.rag = LocalRag(knowledge_roots)
+        self._provider = provider
+        self.knowledge_roots = (knowledge_dir, *rag_knowledge_dirs)
+        self._rag: LocalRag | None = None
         self.rag_router = RagRouter()
-        self.system_context = system_context or SystemContextCollector()
+        self._system_context = system_context
+        self._pagetree: PageTree | None = None
         self.action_confirm_fn = action_confirm_fn or confirm
         self.action_runner = action_runner or self._run_action
+
+    @property
+    def pagetree(self) -> PageTree:
+        if self._pagetree is None:
+            self._pagetree = PageTree(self.knowledge_dir)
+        return self._pagetree
+
+    @pagetree.setter
+    def pagetree(self, val: PageTree) -> None:
+        self._pagetree = val
+
+    @property
+    def rag(self) -> LocalRag:
+        if self._rag is None:
+            self._rag = LocalRag(self.knowledge_roots)
+        return self._rag
+
+    @rag.setter
+    def rag(self, val: LocalRag) -> None:
+        self._rag = val
+
+    @property
+    def system_context(self) -> SystemContextCollector:
+        if self._system_context is None:
+            self._system_context = SystemContextCollector()
+        return self._system_context
+
+    @system_context.setter
+    def system_context(self, val: SystemContextCollector) -> None:
+        self._system_context = val
+
+    @property
+    def provider(self) -> AnswerProvider:
+        if self._provider is None:
+            self._provider = build_provider()
+        return self._provider
+
+    @provider.setter
+    def provider(self, val: AnswerProvider) -> None:
+        self._provider = val
 
     @staticmethod
     def _run_action(argv: tuple[str, ...]) -> int:
@@ -685,9 +736,30 @@ def main():
     if args.debug:
         logging.basicConfig(level=logging.DEBUG)
 
+    # Fast-path for package requests: requires no knowledge base or model loading
+    if args.ask and package_plan(args.ask) is not None:
+        try:
+            assistant = SimpleModeAssistant(knowledge_dir="", mode=args.mode)
+            assistant.process(args.ask)
+            return 0
+        except KeyboardInterrupt:
+            console.print(Panel("Cancelled.", border_style="yellow"))
+            return 130
+        except Exception as error:
+            logger.exception("Assistant package request failed")
+            console.print(_safe_text(f"I couldn't process that package request: {error}"))
+            return 1
+
     knowledge_dir = args.knowledge
+    pkg_knowledge = os.path.join(os.path.dirname(os.path.abspath(__file__)), "knowledge")
     if not os.path.isabs(knowledge_dir):
-        knowledge_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", knowledge_dir)
+        parent_knowledge = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", knowledge_dir)
+        if os.path.isdir(knowledge_dir):
+            knowledge_dir = os.path.abspath(knowledge_dir)
+        elif os.path.isdir(pkg_knowledge):
+            knowledge_dir = pkg_knowledge
+        elif os.path.isdir(parent_knowledge):
+            knowledge_dir = parent_knowledge
     if not os.path.isdir(knowledge_dir):
         console.print(_safe_text(f"Error: Knowledge directory not found: {knowledge_dir}"))
         return 1

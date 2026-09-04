@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `ModelProvider` protocol supporting complete answers and token streaming (`stream_answer`).
+- `OllamaHTTPProvider` communicating directly with Ollama's local HTTP API (`/api/generate`) with zero third-party dependencies.
+- Streaming support in `OllamaHTTPProvider` and `ExtractiveProvider`.
+- Unit tests covering Ollama HTTP success, connection refused handling, missing model 404, streaming, and package fast-path execution.
+
+### Changed
+- Refactored `SimpleModeAssistant` to lazily load `rag`, `pagetree`, `system_context`, and `provider` on first access.
+- Optimized CLI fast-path: package commands (`aie install <pkg>`, `aie update`) execute immediately without touching knowledge files or AI models.
+- Replaced subprocess-based `ollama run` with direct HTTP API interaction.
+
 ## [0.1.0] - 2026-09-04
 
 ### Added

@@ -247,12 +247,84 @@ def test_non_exact_package_language_never_reaches_model() -> None:
 
 
 def test_ollama_provider_explains_missing_model(monkeypatch: pytest.MonkeyPatch) -> None:
-    class Result:
-        returncode = 1
-        stdout = ""
-        stderr = "Error: model 'qwen3.5:0.8b' not found"
+    import io
+    import urllib.error
 
-    monkeypatch.setattr(providers_module.shutil, "which", lambda _: "/usr/local/bin/ollama")
-    monkeypatch.setattr(providers_module.subprocess, "run", lambda *_, **__: Result())
+    def fake_urlopen(*args: object, **kwargs: object) -> None:
+        raise urllib.error.HTTPError(
+            "http://127.0.0.1:11434/api/generate",
+            404,
+            "Not Found",
+            hdrs=None,  # type: ignore[arg-type]
+            fp=io.BytesIO(b"model 'qwen3.5:0.8b' not found"),
+        )
+
+    monkeypatch.setattr(providers_module.urllib.request, "urlopen", fake_urlopen)
     with pytest.raises(RuntimeError, match="ollama pull qwen3.5:0.8b"):
         OllamaProvider("qwen3.5:0.8b").answer("hello", "local guide", "beginner")
+
+
+def test_ollama_http_provider_success(monkeypatch: pytest.MonkeyPatch) -> None:
+    import io
+    from unittest.mock import MagicMock
+    from aie.providers import OllamaHTTPProvider
+
+    mock_resp = MagicMock()
+    mock_resp.read.return_value = b'{"model": "qwen3.5:0.8b", "response": "Network Manager helps you connect.", "done": true}'
+    mock_resp.__enter__.return_value = mock_resp
+
+    monkeypatch.setattr(providers_module.urllib.request, "urlopen", lambda *_, **__: mock_resp)
+    provider = OllamaHTTPProvider("qwen3.5:0.8b")
+    answer = provider.answer("how to wifi", "use nmcli", "beginner")
+    assert answer == "Network Manager helps you connect."
+
+
+def test_ollama_http_provider_connection_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    import urllib.error
+    from aie.providers import OllamaHTTPProvider
+
+    def fake_refused(*args: object, **kwargs: object) -> None:
+        raise urllib.error.URLError(ConnectionRefusedError("Connection refused"))
+
+    monkeypatch.setattr(providers_module.urllib.request, "urlopen", fake_refused)
+    provider = OllamaHTTPProvider("qwen3.5:0.8b")
+    with pytest.raises(RuntimeError, match="Cannot connect to Ollama"):
+        provider.answer("how to wifi", "use nmcli", "beginner")
+
+
+def test_ollama_http_provider_streaming(monkeypatch: pytest.MonkeyPatch) -> None:
+    from unittest.mock import MagicMock
+    from aie.providers import OllamaHTTPProvider
+
+    chunks = [
+        b'{"response": "Hello", "done": false}\n',
+        b'{"response": " world", "done": false}\n',
+        b'{"response": "!", "done": true}\n',
+    ]
+    mock_resp = MagicMock()
+    mock_resp.__iter__.return_value = iter(chunks)
+    mock_resp.__enter__.return_value = mock_resp
+
+    monkeypatch.setattr(providers_module.urllib.request, "urlopen", lambda *_, **__: mock_resp)
+    provider = OllamaHTTPProvider("qwen3.5:0.8b")
+    tokens = list(provider.stream_answer("hello", "context", "beginner"))
+    assert tokens == ["Hello", " world", "!"]
+
+
+def test_extractive_provider_streaming() -> None:
+    from aie.providers import ExtractiveProvider
+
+    provider = ExtractiveProvider()
+    tokens = list(provider.stream_answer("hello", "reviewed guide", "beginner"))
+    assert tokens == ["reviewed guide"]
+
+
+def test_package_plan_fast_path_in_main(monkeypatch: pytest.MonkeyPatch) -> None:
+    import sys
+    from aie.assistant import main
+
+    monkeypatch.setattr(sys, "argv", ["aie", "--ask", "install cmake"])
+    monkeypatch.setattr("aie.assistant.confirm", lambda _prompt: False)
+    # Even if knowledge dir does not exist, the package fast-path should succeed and exit 0
+    exit_code = main()
+    assert exit_code == 0
