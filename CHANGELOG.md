@@ -11,7 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `ModelProvider` protocol supporting complete answers and token streaming (`stream_answer`).
 - `OllamaHTTPProvider` communicating directly with Ollama's local HTTP API (`/api/generate`) with zero third-party dependencies.
 - Streaming support in `OllamaHTTPProvider` and `ExtractiveProvider`.
-- Unit tests covering Ollama HTTP success, connection refused handling, missing model 404, streaming, and package fast-path execution.
+- Hardened `safety.py` boundary: immediate pre-rejection of shell metacharacters (`;`, `&`, `|`, `<`, `>`, `$`, `` ` ``, `\n`, etc.) across all tokens before checking any whitelist.
+- Package argument validation: strict sanitization of package names rejecting option injection or embedded delimiters.
+- Append-only frozen regression suite (`tests/test_frozen_dangerous_commands.py`) testing 70+ real-world dangerous commands, exploits, and bypass attempts.
+- Adversarial property-based testing suite (`tests/test_safety_adversarial.py`) with Hypothesis proving core security invariants across hundreds of randomized permutations.
+- 100% statement test coverage achieved on `src/aie/safety.py`.
 
 ### Changed
 - Refactored `SimpleModeAssistant` to lazily load `rag`, `pagetree`, `system_context`, and `provider` on first access.

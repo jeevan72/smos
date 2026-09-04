@@ -38,3 +38,49 @@ def test_confirmation_prompt_does_not_duplicate_the_default_marker() -> None:
 
 def test_unknown_privileged_commands_are_blocked() -> None:
     assert evaluate_argv(["sudo", "sh", "-c", "something"]).level is SafetyLevel.BLOCK
+
+
+def test_package_flags_and_standalone_tools() -> None:
+    # Packages with -y flag
+    assert evaluate_argv(["sudo", "apt", "install", "-y", "vlc"]).level is SafetyLevel.CONFIRM
+    assert evaluate_argv(["sudo", "nala", "install", "--yes", "vlc"]).level is SafetyLevel.CONFIRM
+
+    # Standalone tools
+    for tool in ("pwd", "clear", "nautilus", "simplemode-assistant", "linutil"):
+        assert evaluate_argv([tool]).level is SafetyLevel.SAFE
+        assert evaluate_argv([tool, "unexpected_arg"]).level is SafetyLevel.BLOCK
+
+
+def test_whitelisted_inspection_commands() -> None:
+    # df commands
+    assert evaluate_argv(["df", "-h"]).level is SafetyLevel.SAFE
+    assert evaluate_argv(["df", "/home"]).level is SafetyLevel.SAFE
+    assert evaluate_argv(["df", "not_an_option_or_path"]).level is SafetyLevel.BLOCK
+
+    # ls commands
+    assert evaluate_argv(["ls"]).level is SafetyLevel.SAFE
+    assert evaluate_argv(["ls", "-la", "/home"]).level is SafetyLevel.SAFE
+
+    # apt-cache commands
+    assert evaluate_argv(["apt-cache", "search", "vlc"]).level is SafetyLevel.SAFE
+    assert evaluate_argv(["apt-cache", "show", "vlc"]).level is SafetyLevel.SAFE
+    assert evaluate_argv(["apt-cache", "policy", "vlc"]).level is SafetyLevel.SAFE
+    assert evaluate_argv(["apt-cache", "unsupported_verb"]).level is SafetyLevel.BLOCK
+
+    # nmcli commands
+    assert evaluate_argv(["nmcli", "device", "wifi", "list"]).level is SafetyLevel.SAFE
+    assert evaluate_argv(["nmcli", "device", "status"]).level is SafetyLevel.SAFE
+    assert evaluate_argv(["nmcli", "general", "status"]).level is SafetyLevel.SAFE
+    assert evaluate_argv(["nmcli", "device", "wifi", "connect", "evil"]).level is SafetyLevel.BLOCK
+
+
+def test_confirm_handles_interrupt_and_eof() -> None:
+    def raise_interrupt(_: str) -> str:
+        raise KeyboardInterrupt
+
+    def raise_eof(_: str) -> str:
+        raise EOFError
+
+    assert confirm("Run?", stdin=_Tty(), input_fn=raise_interrupt) is False
+    assert confirm("Run?", stdin=_Tty(), input_fn=raise_eof) is False
+
