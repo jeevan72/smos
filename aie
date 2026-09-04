@@ -1,0 +1,27 @@
+#!/bin/sh
+# SimpleMode's short AI assistant command.
+# Use `aie hello` (without a leading slash); `/aie` is an absolute filesystem path.
+
+set -e
+
+LAUNCHER_PATH="$(readlink -f "$0")"
+PROJECT_DIR="$(cd "$(dirname "${LAUNCHER_PATH}")" && pwd)"
+PYTHON_BIN="${PROJECT_DIR}/venv/bin/python"
+if [ ! -x "${PYTHON_BIN}" ]; then
+    PYTHON_BIN="python3"
+fi
+
+MODE="beginner"
+if [ -f "${HOME}/.config/simplemode/profile.json" ] || [ -f "${HOME}/.simplemode-profile" ]; then
+    MODE=$(PYTHONPATH="${PROJECT_DIR}${PYTHONPATH:+:$PYTHONPATH}" "${PYTHON_BIN}" -m onboarding.profile --user-type)
+fi
+
+PROVIDER="${AIE_PROVIDER:-ollama}"
+
+if [ "$#" -gt 0 ]; then
+    exec "${PYTHON_BIN}" "${PROJECT_DIR}/assistant/assistant.py" \
+        --knowledge "${PROJECT_DIR}/knowledge" --mode "${MODE}" --provider "${PROVIDER}" --ask "$*"
+fi
+
+exec "${PYTHON_BIN}" "${PROJECT_DIR}/assistant/assistant.py" \
+    --knowledge "${PROJECT_DIR}/knowledge" --mode "${MODE}" --provider "${PROVIDER}"
