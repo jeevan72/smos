@@ -24,11 +24,12 @@ mkdir -p "${TARGET_BIN_DIR}"
 VENV_DIR="${SCRIPT_DIR}/venv"
 if [ ! -d "${VENV_DIR}" ]; then
     echo "Setting up Python virtual environment..."
-    if python3 -m venv "${VENV_DIR}" 2>/dev/null; then
+    if python3 -m venv "${VENV_DIR}" >/dev/null 2>&1; then
         echo "✓ Virtual environment created."
         "${VENV_DIR}/bin/pip" install --upgrade pip
         "${VENV_DIR}/bin/pip" install -r "${SCRIPT_DIR}/requirements.txt"
     else
+        rm -rf "${VENV_DIR}"
         echo "Notice: python3-venv not available. Using system Python or existing environment."
     fi
 fi
