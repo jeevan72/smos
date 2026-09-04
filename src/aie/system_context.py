@@ -1,11 +1,12 @@
 """Safe, ephemeral system facts for troubleshooting requests.
 
-This module never changes the machine.  It collects only small, allow-listed
-diagnostic command outputs and passes them to the model as current state.
+This module never changes the machine. It collects only small, allow-listed
+diagnostic command outputs concurrently and passes them to the model as current state.
 """
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 import subprocess
@@ -31,26 +32,55 @@ def _run(argv: Sequence[str]) -> str:
 
 
 class SystemContextCollector:
-    def __init__(self, runner: Runner = _run) -> None:
+    def __init__(self, runner: Runner = _run, max_workers: int = 6) -> None:
         self.runner = runner
+        self.max_workers = max_workers
 
     def collect(self, query: str, intent: str) -> tuple[SystemFact, ...]:
         words = set(query.casefold().split())
-        facts: list[SystemFact] = [
-            SystemFact("kernel", self.runner(("uname", "-sr"))),
-            SystemFact("disk usage", self.runner(("df", "-h", "/"))),
+
+        # Determine which diagnostic commands to run based on query intent
+        commands: list[tuple[str, tuple[str, ...]]] = [
+            ("kernel", ("uname", "-sr")),
+            ("disk usage", ("df", "-h", "/")),
         ]
+
+        if intent == "network" or words & {"internet", "network", "wifi", "wireless", "ethernet", "connection"}:
+            commands.extend((
+                ("network addresses", ("ip", "-brief", "address")),
+                ("network routes", ("ip", "route")),
+                ("DNS status", ("resolvectl", "status")),
+            ))
+
+        if words & {"service", "ssh", "systemd", "daemon", "failed"}:
+            commands.append(
+                ("failed services", ("systemctl", "--failed", "--no-pager"))
+            )
+
+        # Execute diagnostic checks in parallel
+        results: dict[str, str] = {}
+        if commands:
+            with ThreadPoolExecutor(max_workers=min(len(commands), self.max_workers)) as executor:
+                futures = {
+                    executor.submit(self.runner, argv): name
+                    for name, argv in commands
+                }
+                for future in futures:
+                    name = futures[future]
+                    try:
+                        results[name] = future.result()
+                    except Exception:
+                        results[name] = "unavailable"
+
+        facts: list[SystemFact] = []
+        for name, _ in commands:
+            facts.append(SystemFact(name, results.get(name, "unavailable")))
+
+        # Read static OS release information
         os_release = Path("/etc/os-release")
         try:
-            facts.append(SystemFact("operating system", os_release.read_text(encoding="utf-8")[:2000]))
+            facts.insert(2, SystemFact("operating system", os_release.read_text(encoding="utf-8")[:2000]))
         except OSError:
             pass
-        if intent == "network" or words & {"internet", "network", "wifi", "wireless", "ethernet", "connection"}:
-            facts.extend((
-                SystemFact("network addresses", self.runner(("ip", "-brief", "address"))),
-                SystemFact("network routes", self.runner(("ip", "route"))),
-                SystemFact("DNS status", self.runner(("resolvectl", "status"))),
-            ))
-        if words & {"service", "ssh", "systemd", "daemon", "failed"}:
-            facts.append(SystemFact("failed services", self.runner(("systemctl", "--failed", "--no-pager"))))
+
         return tuple(facts)

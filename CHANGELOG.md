@@ -16,10 +16,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Append-only frozen regression suite (`tests/test_frozen_dangerous_commands.py`) testing 70+ real-world dangerous commands, exploits, and bypass attempts.
 - Adversarial property-based testing suite (`tests/test_safety_adversarial.py`) with Hypothesis proving core security invariants across hundreds of randomized permutations.
 - 100% statement test coverage achieved on `src/aie/safety.py`.
+- Persistent TF-IDF index disk caching (`~/.cache/aie/rag_cache.json`) with mtime invalidation in `rag.py`, delivering sub-millisecond warm loads.
+- Parallelized diagnostic checks in `system_context.py` using `ThreadPoolExecutor`.
+- `--profile` CLI latency profiling flag for inspecting pipeline stage timings.
+- Performance test suite (`tests/test_performance.py`) enforcing <150ms non-LLM and <35ms package fast-path latency budgets.
 
 ### Changed
 - Refactored `SimpleModeAssistant` to lazily load `rag`, `pagetree`, `system_context`, and `provider` on first access.
 - Optimized CLI fast-path: package commands (`aie install <pkg>`, `aie update`) execute immediately without touching knowledge files or AI models.
+- Enhanced `aie` shell launcher to forward all command-line arguments and options directly to the Python entry point.
 - Replaced subprocess-based `ollama run` with direct HTTP API interaction.
 
 ## [0.1.0] - 2026-09-04

@@ -16,6 +16,7 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+import time
 from typing import Callable, Iterable
 
 from .intents import DEFAULT_CLASSIFIER, RequestKind, classify_request
@@ -453,9 +454,11 @@ class SimpleModeAssistant:
         system_context: SystemContextCollector | None = None,
         action_confirm_fn: Callable[[str], str] | None = None,
         action_runner: Callable[[tuple[str, ...]], int] | None = None,
+        enable_profiling: bool = False,
     ):
         self.knowledge_dir = knowledge_dir
         self.mode = mode
+        self.enable_profiling = enable_profiling
         self.history: list[dict[str, object]] = []
         self.confirm_fn = confirm_fn or (lambda prompt: Prompt.ask(prompt, choices=["y", "n"], default="y"))
         self._provider = provider
@@ -537,7 +540,21 @@ class SimpleModeAssistant:
         return corrected, True
 
 
+    def _show_profile(self, profile: dict[str, float]) -> None:
+        table = Table(title="⚡ AIE Performance Breakdown", box=box.ROUNDED, border_style="cyan")
+        table.add_column("Pipeline Stage", style="bold white")
+        table.add_column("Latency", justify="right", style="green")
+        for stage, duration in profile.items():
+            if stage == "total_ms":
+                continue
+            table.add_row(stage.replace("_ms", "").replace("_", " ").title(), f"{duration:.2f} ms")
+        total = profile.get("total_ms", 0.0)
+        table.add_section()
+        table.add_row("[bold]Total Execution Time[/]", f"[bold]{total:.2f} ms[/]")
+        console.print(table)
+
     def process(self, user_input: str) -> bool:
+        t0 = time.perf_counter()
         original = user_input.strip()
         control = parse_control_command(original)
         turn: dict[str, object] = {"query": original, "control": control}
@@ -559,7 +576,11 @@ class SimpleModeAssistant:
 
         candidates = correction_candidates(original)
         query, corrected = self._confirm_corrections(original, candidates)
+        t_typo = time.perf_counter()
+
         intent = detect_intent(query)
+        t_intent = time.perf_counter()
+
         turn.update({
             "corrected": query,
             "corrections": [candidate.replacement for candidate in candidates],
@@ -581,6 +602,16 @@ class SimpleModeAssistant:
         plan = package_plan(query)
         if plan is not None:
             self._process_package_plan(plan, turn)
+            t_plan = time.perf_counter()
+            profile = {
+                "typo_ms": round((t_typo - t0) * 1000, 2),
+                "intent_ms": round((t_intent - t_typo) * 1000, 2),
+                "plan_execution_ms": round((t_plan - t_intent) * 1000, 2),
+                "total_ms": round((t_plan - t0) * 1000, 2),
+            }
+            turn["profile"] = profile
+            if self.enable_profiling:
+                self._show_profile(profile)
             self.history.append(turn)
             return True
         if classify_request(query) is RequestKind.PACKAGE_REQUEST:
@@ -594,8 +625,14 @@ class SimpleModeAssistant:
             return True
 
         route = self.rag_router.route(query)
+        t_route = time.perf_counter()
+
         rag_chunks = self.rag.search(query) if route in {"rag", "system"} else ()
+        t_rag = time.perf_counter()
+
         facts = self.system_context.collect(query, intent) if route == "system" else ()
+        t_context = time.perf_counter()
+
         turn.update({"route": route, "rag_sources": [str(chunk.source) for chunk in rag_chunks], "system_context": [fact.name for fact in facts]})
 
         if rag_chunks:
@@ -616,6 +653,21 @@ class SimpleModeAssistant:
             else:
                 self._show_result(result, query)
                 turn.update({"status": "answer", "topic": result.topic, "confidence": result.confidence, "score": result.score})
+
+        t_end = time.perf_counter()
+        profile = {
+            "typo_ms": round((t_typo - t0) * 1000, 2),
+            "intent_ms": round((t_intent - t_typo) * 1000, 2),
+            "route_ms": round((t_route - t_intent) * 1000, 2),
+            "rag_ms": round((t_rag - t_route) * 1000, 2),
+            "system_context_ms": round((t_context - t_rag) * 1000, 2),
+            "answer_ms": round((t_end - t_context) * 1000, 2),
+            "total_ms": round((t_end - t0) * 1000, 2),
+        }
+        turn["profile"] = profile
+        if self.enable_profiling:
+            self._show_profile(profile)
+
         self.history.append(turn)
         return True
 
@@ -731,16 +783,20 @@ def main():
     parser.add_argument("--ollama-model", default=DEFAULT_MODEL, help="Local Ollama model when --provider=ollama")
     parser.add_argument("--rag-knowledge", action="append", default=[], metavar="DIR", help="Additional local documentation directory for on-demand RAG (may be repeated)")
     parser.add_argument("--ask", metavar="QUESTION", help="Answer one question and exit (useful for scripts and testing)")
+    parser.add_argument("--profile", action="store_true", help="Display execution latency breakdown across processing stages")
     parser.add_argument("--debug", action="store_true", help="Show diagnostic logging")
+    parser.add_argument("query", nargs="*", help="Optional question or command to run directly")
     args = parser.parse_args()
     if args.debug:
         logging.basicConfig(level=logging.DEBUG)
 
+    query_text = args.ask or (" ".join(args.query).strip() if args.query else None)
+
     # Fast-path for package requests: requires no knowledge base or model loading
-    if args.ask and package_plan(args.ask) is not None:
+    if query_text and package_plan(query_text) is not None:
         try:
-            assistant = SimpleModeAssistant(knowledge_dir="", mode=args.mode)
-            assistant.process(args.ask)
+            assistant = SimpleModeAssistant(knowledge_dir="", mode=args.mode, enable_profiling=args.profile)
+            assistant.process(query_text)
             return 0
         except KeyboardInterrupt:
             console.print(Panel("Cancelled.", border_style="yellow"))
@@ -769,14 +825,20 @@ def main():
         system_knowledge = Path("/etc/aie/knowledge")
         if system_knowledge.is_dir():
             rag_dirs.append(system_knowledge)
-        assistant = SimpleModeAssistant(knowledge_dir, args.mode, provider=build_provider(args.provider, args.ollama_model), rag_knowledge_dirs=rag_dirs)
+        assistant = SimpleModeAssistant(
+            knowledge_dir,
+            args.mode,
+            provider=build_provider(args.provider, args.ollama_model),
+            rag_knowledge_dirs=rag_dirs,
+            enable_profiling=args.profile,
+        )
     except (OSError, ValueError) as error:
         console.print(_safe_text(f"Error: Knowledge base is unavailable: {error}"))
         return 1
 
-    if args.ask:
+    if query_text:
         try:
-            assistant.process(args.ask)
+            assistant.process(query_text)
         except KeyboardInterrupt:
             console.print(Panel("Cancelled.", border_style="yellow"))
             return 130

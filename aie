@@ -19,10 +19,5 @@ export PYTHONPATH
 
 PROVIDER="${AIE_PROVIDER:-ollama}"
 
-if [ "$#" -gt 0 ]; then
-    exec "${PYTHON_BIN}" -m aie.assistant \
-        --knowledge "${PROJECT_DIR}/src/aie/knowledge" --provider "${PROVIDER}" --ask "$*"
-fi
-
 exec "${PYTHON_BIN}" -m aie.assistant \
-    --knowledge "${PROJECT_DIR}/src/aie/knowledge" --provider "${PROVIDER}"
+    --knowledge "${PROJECT_DIR}/src/aie/knowledge" --provider "${PROVIDER}" "$@"
