@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Multi-turn conversation sessions (`src/aie/session.py`) with atomic file writes, session ID validation, and sliding-window context truncation.
+- CLI flags for conversation management: `--chat <id>`, `--repl`, `--list-chats`, and `--delete-chat`.
+- Direct code and shell generation modes (`--code`, `--shell`) bypassing conversational chatter.
+- Standalone POSIX installation script (`install.sh`) supporting `pipx`, isolated virtual environment creation, symlink management, and clean uninstallation (`--uninstall`).
+- Adversarial pipeline test suite (`tests/test_adversarial_pipeline.py`) validating prompt injection resistance, malformed JSON recovery, and network failure tolerance.
+- Comprehensive latency stress test suite (`tests/test_intensive_stress.py`) and standalone profiler (`scripts/benchmark_delay.py`) measuring micro-delays and p95/p99 percentiles across safety gates, intent classifiers, RAG search, and end-to-end paths.
 - `ModelProvider` protocol supporting complete answers and token streaming (`stream_answer`).
 - `OllamaHTTPProvider` communicating directly with Ollama's local HTTP API (`/api/generate`) with zero third-party dependencies.
 - Streaming support in `OllamaHTTPProvider` and `ExtractiveProvider`.
