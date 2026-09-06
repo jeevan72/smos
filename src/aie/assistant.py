@@ -129,7 +129,7 @@ INTENT_TERMS = {
     "software": ("install", "software", "application", "app", "package", "program", "snap", "flatpak"),
     "permissions": ("permission", "denied", "access", "sudo", "root", "privilege", "ownership"),
     "files": ("file", "folder", "directory", "copy", "move", "delete", "rename", "disk", "storage"),
-    "terminal": ("terminal", "command", "bash", "shell", "cli", "console", "script"),
+    "terminal": ("terminal", "command", "bash", "shell", "cli", "console"),
     "toolbox": ("toolbox", "linutil", "system maintenance", "system toolbox"),
 }
 
@@ -637,12 +637,15 @@ class SimpleModeAssistant:
 
         turn.update({"route": route, "rag_sources": [str(chunk.source) for chunk in rag_chunks], "system_context": [fact.name for fact in facts]})
 
-        if rag_chunks:
+        if self.mode == "code" and not isinstance(self.provider, ExtractiveProvider):
+            self._show_model_fallback(query, extra_context=extra_context)
+            turn.update({"status": "answer", "topic": "model", "confidence": "model"})
+        elif rag_chunks:
             self._show_rag_result(rag_chunks, facts, query, extra_context=extra_context)
             turn.update({"status": "answer", "topic": rag_chunks[0].document, "confidence": "retrieved"})
         else:
             result = self.pagetree.lookup_detailed(query, intent)
-            if result is None:
+            if result is None or (not isinstance(self.provider, ExtractiveProvider) and result.confidence != "high"):
                 if isinstance(self.provider, ExtractiveProvider):
                     if extra_context:
                         self._fetch_answer(query, f"Piped terminal input:\n```\n{extra_context}\n```", "Piped input summary:", "🤖 Assistant — Piped Data")
@@ -654,12 +657,8 @@ class SimpleModeAssistant:
                     self._show_model_fallback(query, extra_context=extra_context)
                     turn.update({"status": "answer", "topic": "model", "confidence": "model"})
             elif result.confidence == "low":
-                if extra_context and not isinstance(self.provider, ExtractiveProvider):
-                    self._show_model_fallback(query, extra_context=extra_context)
-                    turn.update({"status": "answer", "topic": "model", "confidence": "model"})
-                else:
-                    self._show_ambiguous(result)
-                    turn.update({"status": "ambiguous", "topic": result.topic, "confidence": result.confidence})
+                self._show_ambiguous(result)
+                turn.update({"status": "ambiguous", "topic": result.topic, "confidence": result.confidence})
             else:
                 self._show_result(result, query, extra_context=extra_context)
                 turn.update({"status": "answer", "topic": result.topic, "confidence": result.confidence, "score": result.score})
@@ -792,7 +791,7 @@ class SimpleModeAssistant:
             context_parts.append(f"Piped terminal input:\n```\n{extra_context.strip()}\n```")
         context = "\n\n---\n\n".join(context_parts)
         self._fetch_answer(query, context, "Retrieved local guidance:", "🤖 Assistant — local RAG")
-        source_names = ", ".join(str(chunk.source) for chunk in chunks)
+        source_names = ", ".join(dict.fromkeys(str(chunk.source) for chunk in chunks))
         console.print(_safe_text(f"Sources: {source_names}"))
 
     def _show_model_fallback(self, query: str, extra_context: str = "") -> None:

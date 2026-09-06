@@ -408,3 +408,30 @@ def test_shell_integration_install_and_uninstall(tmp_path: Path, monkeypatch: py
     assert "export FOO=1" in uninstalled
 
 
+def test_rag_avoids_spurious_matches_for_scripting_queries() -> None:
+    rag = LocalRag([KNOWLEDGE])
+    assert rag.search("write bash script to change colour") == ()
+    assert rag.search("bash script to print hello world in red text") == ()
+    # Legitimate queries still resolve accurately
+    wifi_results = rag.search("Explain Wi-Fi setup briefly")
+    assert wifi_results and wifi_results[0].document == "wifi"
+    printer_results = rag.search("how to configure network printer")
+    assert printer_results and printer_results[0].document == "printer"
+
+
+def test_code_mode_prefers_model_fallback() -> None:
+    class DummyCodeModel:
+        def __init__(self) -> None:
+            self.called_with_mode = ""
+
+        def answer(self, question: str, context: str, mode: str) -> str:
+            self.called_with_mode = mode
+            return "echo 'hello'"
+
+    model = DummyCodeModel()
+    assistant = SimpleModeAssistant(str(KNOWLEDGE), mode="code", provider=model)
+    assistant.process("bash script with ANSI color codes")
+    assert assistant.history[-1]["topic"] == "model"
+    assert model.called_with_mode == "code"
+
+

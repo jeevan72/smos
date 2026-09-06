@@ -22,6 +22,7 @@ STOP_WORDS = frozenset({
     "a", "an", "and", "are", "at", "be", "can", "do", "for", "from", "how",
     "i", "in", "is", "it", "me", "my", "of", "on", "or", "please", "the",
     "this", "to", "what", "when", "where", "why", "with", "you", "your",
+    "write", "script", "scripts", "code", "create", "make", "give", "show", "tell", "using",
 })
 
 
@@ -30,6 +31,8 @@ def tokenize(text: str) -> tuple[str, ...]:
     tokens: list[str] = []
     for raw in re.findall(r"[a-z0-9][a-z0-9+._-]*", text):
         word = raw.rstrip("._-")
+        if word.endswith("s") and len(word) > 4 and not word.endswith("ss"):
+            word = word[:-1]
         if len(word) > 1 and word not in STOP_WORDS:
             tokens.append(word)
     return tuple(tokens)
@@ -210,14 +213,24 @@ class LocalRag:
         if not query_vector:
             return ()
         ranked: list[RagChunk] = []
+        query_set = set(query_tokens)
         for chunk in self._chunks:
-            chunk_vector = self._vector(tokenize(chunk.content))
+            chunk_tokens = tokenize(chunk.content)
+            common_tokens = query_set & set(chunk_tokens)
+            if not common_tokens:
+                continue
+            stem_tokens = set(tokenize(chunk.source.stem))
+            stem_match = bool(query_set & stem_tokens)
+            if len(query_tokens) >= 3 and len(common_tokens) < 2 and not stem_match:
+                continue
+            chunk_vector = self._vector(chunk_tokens)
             score = sum(query_vector.get(token, 0.0) * chunk_vector.get(token, 0.0) for token in query_vector)
-            score += 0.2 * len(set(query_tokens) & set(tokenize(chunk.source.stem)))
+            if stem_match:
+                score += 0.2 * len(query_set & stem_tokens)
             if score > 0:
                 ranked.append(RagChunk(chunk.document, chunk.source, chunk.content, round(score, 4)))
         ordered = sorted(ranked, key=lambda item: (-item.score, str(item.source)))
-        cutoff = max(0.08, ordered[0].score * 0.35) if ordered else 0.08
+        cutoff = max(0.20, ordered[0].score * 0.35) if ordered else 0.20
         return tuple(item for item in ordered if item.score >= cutoff)[:limit]
 
     def _vector(self, tokens: Iterable[str]) -> dict[str, float]:
