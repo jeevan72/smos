@@ -17,11 +17,12 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 import time
-from typing import Callable, Iterable
+from typing import Any, Callable, Iterable, Iterator, Sequence
 
 from .intents import DEFAULT_CLASSIFIER, RequestKind, classify_request
 from .providers import AnswerProvider, DEFAULT_MODEL, ExtractiveProvider, build_provider
 from .rag import LocalRag, RagChunk, RagRouter
+from .session import Session, SessionManager
 from .system_context import SystemContextCollector, SystemFact
 from .safety import SafetyLevel, confirm, evaluate_argv
 
@@ -443,6 +444,36 @@ def _safe_text(value: str) -> Text:
     return Text(value)
 
 
+def _call_provider_answer(
+    provider: Any,
+    query: str,
+    context: str,
+    mode: str,
+    history: Sequence[dict[str, Any]] | None = None,
+) -> str:
+    if history:
+        try:
+            return provider.answer(query, context, mode, history=history)
+        except TypeError:
+            pass
+    return provider.answer(query, context, mode)
+
+
+def _call_provider_stream(
+    provider: Any,
+    query: str,
+    context: str,
+    mode: str,
+    history: Sequence[dict[str, Any]] | None = None,
+) -> Iterator[str]:
+    if history:
+        try:
+            return provider.stream_answer(query, context, mode, history=history)
+        except TypeError:
+            pass
+    return provider.stream_answer(query, context, mode)
+
+
 class SimpleModeAssistant:
     def __init__(
         self,
@@ -555,7 +586,7 @@ class SimpleModeAssistant:
         table.add_row("[bold]Total Execution Time[/]", f"[bold]{total:.2f} ms[/]")
         console.print(table)
 
-    def process(self, user_input: str, extra_context: str = "") -> bool:
+    def process(self, user_input: str, extra_context: str = "", session: Session | None = None) -> bool:
         t0 = time.perf_counter()
         original = user_input.strip()
         control = parse_control_command(original)
@@ -591,14 +622,24 @@ class SimpleModeAssistant:
         })
 
         if intent == "greeting":
-            console.print(Panel("Hello! What can I help you with?", title="🤖 Assistant", border_style="bright_blue"))
+            msg = "Hello! What can I help you with?"
+            console.print(Panel(msg, title="🤖 Assistant", border_style="bright_blue"))
             turn["status"] = "greeting"
             self.history.append(turn)
+            if session is not None:
+                session.add_user_message(original)
+                session.add_assistant_message(msg)
+                session.save()
             return True
         if intent == "thanks":
-            console.print(Panel("You're welcome!", title="🤖 Assistant", border_style="bright_blue"))
+            msg = "You're welcome!"
+            console.print(Panel(msg, title="🤖 Assistant", border_style="bright_blue"))
             turn["status"] = "thanks"
             self.history.append(turn)
+            if session is not None:
+                session.add_user_message(original)
+                session.add_assistant_message(msg)
+                session.save()
             return True
 
         plan = package_plan(query)
@@ -615,6 +656,10 @@ class SimpleModeAssistant:
             if self.enable_profiling:
                 self._show_profile(profile)
             self.history.append(turn)
+            if session is not None:
+                session.add_user_message(original)
+                session.add_assistant_message(f"Executed package plan for {plan.package}: {plan.action}")
+                session.save()
             return True
         if classify_request(query) is RequestKind.PACKAGE_REQUEST:
             console.print(Panel(
@@ -637,31 +682,39 @@ class SimpleModeAssistant:
 
         turn.update({"route": route, "rag_sources": [str(chunk.source) for chunk in rag_chunks], "system_context": [fact.name for fact in facts]})
 
+        history_seq = session.get_history() if session is not None else None
+        answer_text = ""
+
         if self.mode == "code" and not isinstance(self.provider, ExtractiveProvider):
-            self._show_model_fallback(query, extra_context=extra_context)
+            answer_text = self._show_model_fallback(query, extra_context=extra_context, history=history_seq)
             turn.update({"status": "answer", "topic": "model", "confidence": "model"})
         elif rag_chunks:
-            self._show_rag_result(rag_chunks, facts, query, extra_context=extra_context)
+            answer_text = self._show_rag_result(rag_chunks, facts, query, extra_context=extra_context, history=history_seq)
             turn.update({"status": "answer", "topic": rag_chunks[0].document, "confidence": "retrieved"})
         else:
             result = self.pagetree.lookup_detailed(query, intent)
             if result is None or (not isinstance(self.provider, ExtractiveProvider) and result.confidence != "high"):
                 if isinstance(self.provider, ExtractiveProvider):
                     if extra_context:
-                        self._fetch_answer(query, f"Piped terminal input:\n```\n{extra_context}\n```", "Piped input summary:", "🤖 Assistant — Piped Data")
+                        answer_text = self._fetch_answer(query, f"Piped terminal input:\n```\n{extra_context}\n```", "Piped input summary:", "🤖 Assistant — Piped Data", history=history_seq)
                         turn.update({"status": "answer", "topic": "piped_input", "confidence": "extractive"})
                     else:
                         self._show_no_match(query)
                         turn["status"] = "no_match"
                 else:
-                    self._show_model_fallback(query, extra_context=extra_context)
+                    answer_text = self._show_model_fallback(query, extra_context=extra_context, history=history_seq)
                     turn.update({"status": "answer", "topic": "model", "confidence": "model"})
             elif result.confidence == "low":
                 self._show_ambiguous(result)
                 turn.update({"status": "ambiguous", "topic": result.topic, "confidence": result.confidence})
             else:
-                self._show_result(result, query, extra_context=extra_context)
+                answer_text = self._show_result(result, query, extra_context=extra_context, history=history_seq)
                 turn.update({"status": "answer", "topic": result.topic, "confidence": result.confidence, "score": result.score})
+
+        if session is not None and answer_text:
+            session.add_user_message(original)
+            session.add_assistant_message(answer_text)
+            session.save()
 
         t_end = time.perf_counter()
         profile = {
@@ -709,10 +762,17 @@ class SimpleModeAssistant:
         console.print(_safe_text(message))
         turn.update({"status": "executed", "action": plan.action, "package": plan.package, "returncode": returncode})
 
-    def _fetch_answer(self, query: str, context: str, header: str, title: str) -> str:
+    def _fetch_answer(
+        self,
+        query: str,
+        context: str,
+        header: str,
+        title: str,
+        history: Sequence[dict[str, Any]] | None = None,
+    ) -> str:
         if not self.stream or not console.is_terminal or isinstance(self.provider, ExtractiveProvider):
             try:
-                answer = self.provider.answer(query, context, self.mode)
+                answer = _call_provider_answer(self.provider, query, context, self.mode, history=history)
             except RuntimeError as error:
                 answer = context + f"\n\n> Local model unavailable: {error}"
             if self.mode == "code":
@@ -734,7 +794,7 @@ class SimpleModeAssistant:
         accumulated: list[str] = []
         try:
             with console.status("[bold cyan]Consulting AI model...[/bold cyan]", spinner="dots") as status:
-                token_iter = self.provider.stream_answer(query, context, self.mode)
+                token_iter = _call_provider_stream(self.provider, query, context, self.mode, history=history)
                 try:
                     first = next(token_iter)
                     accumulated.append(first)
@@ -743,7 +803,7 @@ class SimpleModeAssistant:
                 status.stop()
 
             if not accumulated:
-                answer = self.provider.answer(query, context, self.mode)
+                answer = _call_provider_answer(self.provider, query, context, self.mode, history=history)
                 body = Group(Text.from_markup(header + "\n\n"), Markdown(answer))
                 console.print(Panel(body, title=title, border_style="bright_blue", box=box.ROUNDED))
                 return answer
@@ -768,7 +828,13 @@ class SimpleModeAssistant:
             console.print(Panel(body, title=title, border_style="bright_blue", box=box.ROUNDED))
             return answer
 
-    def _show_result(self, result: SearchResult, query: str, extra_context: str = "") -> None:
+    def _show_result(
+        self,
+        result: SearchResult,
+        query: str,
+        extra_context: str = "",
+        history: Sequence[dict[str, Any]] | None = None,
+    ) -> str:
         intro = {
             "elder": "Here are the steps:",
             "beginner": "Here is the most relevant guide:",
@@ -778,36 +844,50 @@ class SimpleModeAssistant:
         content = result.content
         if extra_context:
             content = f"{content}\n\nPiped terminal input:\n```\n{extra_context.strip()}\n```"
-        self._fetch_answer(query, content, intro, f"🤖 Assistant — {result.topic}")
+        ans = self._fetch_answer(query, content, intro, f"🤖 Assistant — {result.topic}", history=history)
         related = self.pagetree.related_topics(result.topic, query)
         if related:
             console.print(_safe_text(f"Related topics: {', '.join(related)}"))
+        return ans
 
-    def _show_rag_result(self, chunks: tuple[RagChunk, ...], facts: tuple[SystemFact, ...], query: str, extra_context: str = "") -> None:
+    def _show_rag_result(
+        self,
+        chunks: tuple[RagChunk, ...],
+        facts: tuple[SystemFact, ...],
+        query: str,
+        extra_context: str = "",
+        history: Sequence[dict[str, Any]] | None = None,
+    ) -> str:
         context_parts = [f"Source: {chunk.source}\n{chunk.content}" for chunk in chunks]
         if facts:
             context_parts.append("Current system state (diagnostic only):\n" + "\n\n".join(f"{fact.name}:\n{fact.value}" for fact in facts))
         if extra_context:
             context_parts.append(f"Piped terminal input:\n```\n{extra_context.strip()}\n```")
         context = "\n\n---\n\n".join(context_parts)
-        self._fetch_answer(query, context, "Retrieved local guidance:", "🤖 Assistant — local RAG")
+        ans = self._fetch_answer(query, context, "Retrieved local guidance:", "🤖 Assistant — local RAG", history=history)
         source_names = ", ".join(dict.fromkeys(str(chunk.source) for chunk in chunks))
         console.print(_safe_text(f"Sources: {source_names}"))
+        return ans
 
-    def _show_model_fallback(self, query: str, extra_context: str = "") -> None:
+    def _show_model_fallback(
+        self,
+        query: str,
+        extra_context: str = "",
+        history: Sequence[dict[str, Any]] | None = None,
+    ) -> str:
         if extra_context:
             context = (
                 f"Piped terminal input:\n```\n{extra_context.strip()}\n```\n\n"
                 "Analyze the terminal data above and answer the user's question directly."
             )
-            self._fetch_answer(query, context, "Piped terminal output analysis:", "🤖 Assistant — Log & Output Analysis")
+            return self._fetch_answer(query, context, "Piped terminal output analysis:", "🤖 Assistant — Log & Output Analysis", history=history)
         else:
             context = (
                 "No matching local guide was found. Answer the user's general question directly, "
                 "but clearly say when you are uncertain. Do not claim to have inspected or changed the computer."
             )
             title = "🤖 Assistant — Code" if self.mode == "code" else "🤖 Assistant"
-            self._fetch_answer(query, context, "Answer:", title)
+            return self._fetch_answer(query, context, "Answer:", title, history=history)
 
 
     def _show_ambiguous(self, result: SearchResult) -> None:
@@ -902,6 +982,94 @@ def uninstall_shell_integration() -> int:
     return 0
 
 
+def run_repl(assistant: SimpleModeAssistant, session: Session) -> int:
+    """Run an interactive multi-turn REPL with session context and readline navigation."""
+    try:
+        import readline  # Enable arrow key navigation & line editing
+    except ImportError:
+        pass
+
+    console.print(Panel(
+        f"[bold cyan]AIE Interactive REPL[/bold cyan] (Session: [bold green]{session.session_id}[/bold green])\n"
+        "[dim]Type your question or request. Commands:\n"
+        "  :help        - Show available commands\n"
+        "  :clear       - Clear conversation history in this session\n"
+        "  :history     - Show previous messages in this session\n"
+        "  :mode <m>    - Change persona (elder, beginner, advanced, code)\n"
+        "  :session     - Display active session ID and message count\n"
+        "  :exit, :q    - Exit REPL (or press Ctrl+D / Ctrl+C)[/dim]",
+        title="🤖 AIE Assistant",
+        border_style="bright_blue",
+        box=box.ROUNDED,
+    ))
+
+    while True:
+        try:
+            prompt_str = f"aie ({assistant.mode})> "
+            user_input = input(prompt_str).strip()
+        except (EOFError, KeyboardInterrupt):
+            console.print("\n[yellow]Session ended. Goodbye![/yellow]")
+            break
+
+        if not user_input:
+            continue
+
+        cmd = user_input.casefold()
+        if cmd in {":exit", ":quit", ":q", "exit", "quit"}:
+            console.print("[yellow]Goodbye![/yellow]")
+            break
+        if cmd == ":help":
+            console.print(Panel(
+                ":help        - Show this help message\n"
+                ":clear       - Clear conversation history in this session\n"
+                ":history     - Show previous messages in this session\n"
+                ":mode <m>    - Switch mode to elder, beginner, advanced, or code\n"
+                ":session     - Display active session ID and message count\n"
+                ":exit, :q    - Exit REPL",
+                title="REPL Help",
+                border_style="cyan",
+            ))
+            continue
+        if cmd == ":clear":
+            session.clear()
+            console.print("[green]Session history cleared.[/green]")
+            continue
+        if cmd == ":history":
+            history = session.get_history(max_messages=10)
+            if not history:
+                console.print("[dim]No messages in current session yet.[/dim]")
+            else:
+                for msg in history:
+                    role_style = "bold cyan" if msg["role"] == "user" else "bold green"
+                    console.print(f"[{role_style}]{msg['role'].capitalize()}:[/{role_style}] {msg['content']}")
+            continue
+        if cmd == ":session":
+            console.print(f"Session ID: [bold cyan]{session.session_id}[/bold cyan] ({len(session.messages)} messages stored)")
+            continue
+        if cmd.startswith(":mode"):
+            parts = user_input.split(maxsplit=1)
+            if len(parts) == 1:
+                console.print(f"Current mode: [bold cyan]{assistant.mode}[/bold cyan]")
+            else:
+                new_mode = parts[1].strip().casefold()
+                if new_mode in {"elder", "beginner", "advanced", "code"}:
+                    assistant.mode = new_mode
+                    console.print(f"Switched mode to: [bold cyan]{new_mode}[/bold cyan]")
+                else:
+                    console.print("[red]Invalid mode. Choose from: elder, beginner, advanced, code[/red]")
+            continue
+
+        try:
+            assistant.process(user_input, session=session)
+        except KeyboardInterrupt:
+            console.print("\n[yellow]Operation cancelled.[/yellow]")
+        except Exception as error:
+            logger.exception("REPL error")
+            console.print(f"[red]Error:[/red] {error}")
+
+    return 0
+
+
 def main():
     from aie import __version__
     from aie.profile import has_valid_profile, run_wizard
@@ -916,6 +1084,10 @@ def main():
     parser.add_argument("--install-integration", action="store_true", help="Install Bash shell hotkey integration (Alt+I)")
     parser.add_argument("--uninstall-integration", action="store_true", help="Remove Bash shell hotkey integration")
     parser.add_argument("-c", "--code", action="store_true", help="Generate shell command or code directly without conversational text")
+    parser.add_argument("--chat", metavar="SESSION_ID", help="Maintain or resume a multi-turn conversation session")
+    parser.add_argument("--repl", action="store_true", help="Start an interactive multi-turn REPL session")
+    parser.add_argument("--list-chats", action="store_true", help="List all saved conversation sessions")
+    parser.add_argument("--delete-chat", metavar="SESSION_ID", help="Delete a conversation session")
     parser.add_argument("--knowledge", default="knowledge", help="Path to knowledge directory")
     parser.add_argument("--mode", default="beginner", choices=["elder", "beginner", "advanced", "code"], help="User mode")
     parser.add_argument("--provider", default="ollama", choices=["offline", "ollama", "openai", "openai_compatible", "groq", "deepseek"], help="Answer provider")
@@ -936,6 +1108,36 @@ def main():
         return install_shell_integration()
     if args.uninstall_integration:
         return uninstall_shell_integration()
+
+    if args.list_chats:
+        session_mgr = SessionManager()
+        sessions = session_mgr.list_sessions()
+        if not sessions:
+            console.print(Panel("No saved conversation sessions found.", title="💬 Sessions", border_style="yellow"))
+            return 0
+        table = Table(title="💬 Saved Conversation Sessions", box=box.ROUNDED, border_style="bright_blue")
+        table.add_column("Session ID", style="bold cyan")
+        table.add_column("Messages", justify="right", style="magenta")
+        table.add_column("Last Active", style="dim")
+        table.add_column("First Query Preview", style="italic")
+        for s in sessions:
+            dt = time.strftime("%Y-%m-%d %H:%M", time.localtime(s["updated_at"]))
+            table.add_row(s["session_id"], str(s["message_count"]), dt, s["preview"])
+        console.print(table)
+        return 0
+
+    if args.delete_chat:
+        session_mgr = SessionManager()
+        try:
+            if session_mgr.delete_session(args.delete_chat):
+                console.print(Panel(f"Session '{args.delete_chat}' deleted.", border_style="green"))
+                return 0
+            else:
+                console.print(Panel(f"Session '{args.delete_chat}' not found.", border_style="yellow"))
+                return 1
+        except ValueError as err:
+            console.print(Panel(str(err), border_style="red"))
+            return 1
 
     query_text = args.ask or (" ".join(args.query).strip() if args.query else None)
 
@@ -1012,9 +1214,22 @@ def main():
         console.print(_safe_text(f"Error: Knowledge base is unavailable: {error}"))
         return 1
 
+    active_session: Session | None = None
+    if args.chat or args.repl:
+        session_mgr = SessionManager()
+        session_id = args.chat or f"repl_{int(time.time())}"
+        try:
+            active_session = session_mgr.get_or_create(session_id)
+        except ValueError as err:
+            console.print(Panel(str(err), border_style="red"))
+            return 1
+
+    if args.repl:
+        return run_repl(assistant, session=active_session)
+
     if query_text:
         try:
-            assistant.process(query_text, extra_context=stdin_data)
+            assistant.process(query_text, extra_context=stdin_data, session=active_session)
         except KeyboardInterrupt:
             console.print(Panel("Cancelled.", border_style="yellow"))
             return 130
@@ -1047,7 +1262,7 @@ def main():
             if not user_input.strip():
                 continue
             try:
-                if not assistant.process(user_input.strip()):
+                if not assistant.process(user_input.strip(), session=active_session):
                     break
             except Exception as error:
                 logger.exception("Assistant request failed")
