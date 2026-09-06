@@ -455,10 +455,12 @@ class SimpleModeAssistant:
         action_confirm_fn: Callable[[str], str] | None = None,
         action_runner: Callable[[tuple[str, ...]], int] | None = None,
         enable_profiling: bool = False,
+        stream: bool = True,
     ):
         self.knowledge_dir = knowledge_dir
         self.mode = mode
         self.enable_profiling = enable_profiling
+        self.stream = stream
         self.history: list[dict[str, object]] = []
         self.confirm_fn = confirm_fn or (lambda prompt: Prompt.ask(prompt, choices=["y", "n"], default="y"))
         self._provider = provider
@@ -700,18 +702,60 @@ class SimpleModeAssistant:
         console.print(_safe_text(message))
         turn.update({"status": "executed", "action": plan.action, "package": plan.package, "returncode": returncode})
 
+    def _fetch_answer(self, query: str, context: str, header: str, title: str) -> str:
+        if not self.stream or not console.is_terminal or isinstance(self.provider, ExtractiveProvider):
+            try:
+                answer = self.provider.answer(query, context, self.mode)
+            except RuntimeError as error:
+                answer = context + f"\n\n> Local model unavailable: {error}"
+            body = Group(Text.from_markup(header + "\n\n"), Markdown(answer))
+            console.print(Panel(body, title=title, border_style="bright_blue", box=box.ROUNDED))
+            return answer
+
+        accumulated: list[str] = []
+        try:
+            with console.status("[bold cyan]Consulting local AI model...[/bold cyan]", spinner="dots") as status:
+                token_iter = self.provider.stream_answer(query, context, self.mode)
+                try:
+                    first = next(token_iter)
+                    accumulated.append(first)
+                except StopIteration:
+                    pass
+                status.stop()
+
+            if not accumulated:
+                answer = self.provider.answer(query, context, self.mode)
+                body = Group(Text.from_markup(header + "\n\n"), Markdown(answer))
+                console.print(Panel(body, title=title, border_style="bright_blue", box=box.ROUNDED))
+                return answer
+
+            from rich.live import Live
+
+            with Live(console=console, refresh_per_second=10, transient=False) as live:
+                def render():
+                    full_text = "".join(accumulated)
+                    body = Group(Text.from_markup(header + "\n\n"), Markdown(full_text))
+                    return Panel(body, title=title, border_style="bright_blue", box=box.ROUNDED)
+
+                live.update(render())
+                for token in token_iter:
+                    accumulated.append(token)
+                    live.update(render())
+
+            return "".join(accumulated)
+        except RuntimeError as error:
+            answer = context + f"\n\n> Local model unavailable: {error}"
+            body = Group(Text.from_markup(header + "\n\n"), Markdown(answer))
+            console.print(Panel(body, title=title, border_style="bright_blue", box=box.ROUNDED))
+            return answer
+
     def _show_result(self, result: SearchResult, query: str) -> None:
         intro = {
             "elder": "Here are the steps:",
             "beginner": "Here is the most relevant guide:",
             "advanced": f"Topic: {result.topic} (confidence: {result.confidence})",
         }.get(self.mode, "Here is the most relevant guide:")
-        try:
-            answer = self.provider.answer(query, result.content, self.mode)
-        except RuntimeError as error:
-            answer = result.content + f"\n\n> Local model unavailable: {error}"
-        body = Group(Text.from_markup(intro + "\n\n"), Markdown(answer))
-        console.print(Panel(body, title=f"🤖 Assistant — {result.topic}", border_style="bright_blue", box=box.ROUNDED))
+        self._fetch_answer(query, result.content, intro, f"🤖 Assistant — {result.topic}")
         related = self.pagetree.related_topics(result.topic, query)
         if related:
             console.print(_safe_text(f"Related topics: {', '.join(related)}"))
@@ -721,13 +765,8 @@ class SimpleModeAssistant:
         if facts:
             context_parts.append("Current system state (diagnostic only):\n" + "\n\n".join(f"{fact.name}:\n{fact.value}" for fact in facts))
         context = "\n\n---\n\n".join(context_parts)
-        try:
-            answer = self.provider.answer(query, context, self.mode)
-        except RuntimeError as error:
-            answer = context + f"\n\n> Local model unavailable: {error}"
+        self._fetch_answer(query, context, "Retrieved local guidance:", "🤖 Assistant — local RAG")
         source_names = ", ".join(str(chunk.source) for chunk in chunks)
-        body = Group(Text.from_markup("Retrieved local guidance:\n\n"), Markdown(answer))
-        console.print(Panel(body, title="🤖 Assistant — local RAG", border_style="bright_blue", box=box.ROUNDED))
         console.print(_safe_text(f"Sources: {source_names}"))
 
     def _show_model_fallback(self, query: str) -> None:
@@ -735,14 +774,7 @@ class SimpleModeAssistant:
             "No matching local guide was found. Answer the user's general question directly, "
             "but clearly say when you are uncertain. Do not claim to have inspected or changed the computer."
         )
-        try:
-            answer = self.provider.answer(query, context, self.mode)
-        except RuntimeError as error:
-            self._show_no_match(query)
-            console.print(_safe_text(f"Local model unavailable: {error}"))
-            return
-        body = Group(Text.from_markup("Answer from the local Qwen model:\n\n"), Markdown(answer))
-        console.print(Panel(body, title="🤖 Assistant — Qwen", border_style="bright_blue", box=box.ROUNDED))
+        self._fetch_answer(query, context, "Answer from the local Qwen model:", "🤖 Assistant — Qwen")
 
     def _show_ambiguous(self, result: SearchResult) -> None:
         choices = (result.topic,) + result.alternatives
@@ -776,13 +808,23 @@ class SimpleModeAssistant:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="SimpleMode OS Terminal Assistant")
+    from aie import __version__
+    from aie.profile import has_valid_profile, run_wizard
+
+    parser = argparse.ArgumentParser(
+        description="AIE — Offline-first local AI terminal assistant for Linux",
+        epilog="Examples:\n  aie install cmake\n  aie \"how to connect to wifi\"\n  aie --profile \"why is my network down\"\n  aie setup",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument("-v", "--version", action="version", version=f"aie {__version__}")
+    parser.add_argument("--setup", "--init", action="store_true", help="Launch interactive configuration wizard")
     parser.add_argument("--knowledge", default="knowledge", help="Path to knowledge directory")
     parser.add_argument("--mode", default="beginner", choices=["elder", "beginner", "advanced"], help="User mode")
-    parser.add_argument("--provider", default="ollama", choices=["offline", "ollama"], help="Answer provider; Ollama uses the compact local Qwen model, offline returns reviewed local knowledge")
+    parser.add_argument("--provider", default="ollama", choices=["offline", "ollama"], help="Answer provider (ollama or offline)")
     parser.add_argument("--ollama-model", default=DEFAULT_MODEL, help="Local Ollama model when --provider=ollama")
-    parser.add_argument("--rag-knowledge", action="append", default=[], metavar="DIR", help="Additional local documentation directory for on-demand RAG (may be repeated)")
-    parser.add_argument("--ask", metavar="QUESTION", help="Answer one question and exit (useful for scripts and testing)")
+    parser.add_argument("--rag-knowledge", action="append", default=[], metavar="DIR", help="Additional local documentation directory")
+    parser.add_argument("--ask", metavar="QUESTION", help="Answer one question and exit")
+    parser.add_argument("--no-stream", action="store_true", help="Disable live token streaming")
     parser.add_argument("--profile", action="store_true", help="Display execution latency breakdown across processing stages")
     parser.add_argument("--debug", action="store_true", help="Show diagnostic logging")
     parser.add_argument("query", nargs="*", help="Optional question or command to run directly")
@@ -792,10 +834,20 @@ def main():
 
     query_text = args.ask or (" ".join(args.query).strip() if args.query else None)
 
+    # First-run or explicit wizard invocation
+    if args.setup or query_text in {"setup", "init"}:
+        run_wizard()
+        return 0
+
     # Fast-path for package requests: requires no knowledge base or model loading
     if query_text and package_plan(query_text) is not None:
         try:
-            assistant = SimpleModeAssistant(knowledge_dir="", mode=args.mode, enable_profiling=args.profile)
+            assistant = SimpleModeAssistant(
+                knowledge_dir="",
+                mode=args.mode,
+                enable_profiling=args.profile,
+                stream=not args.no_stream,
+            )
             assistant.process(query_text)
             return 0
         except KeyboardInterrupt:
@@ -831,6 +883,7 @@ def main():
             provider=build_provider(args.provider, args.ollama_model),
             rag_knowledge_dirs=rag_dirs,
             enable_profiling=args.profile,
+            stream=not args.no_stream,
         )
     except (OSError, ValueError) as error:
         console.print(_safe_text(f"Error: Knowledge base is unavailable: {error}"))
@@ -847,6 +900,20 @@ def main():
             console.print(_safe_text(f"I couldn't process that request: {error}"))
             return 1
         return 0
+
+    if not has_valid_profile() and sys.stdin.isatty():
+        console.print(Panel(
+            "Welcome to AIE! No user profile was detected.\n"
+            "Would you like to run the quick configuration wizard to select your mode?",
+            title="🤖 First-Run Setup",
+            border_style="bright_blue",
+        ))
+        try:
+            choice = Prompt.ask("Run setup wizard? [Y/n]", default="y")
+            if choice.casefold() in {"y", "yes"}:
+                run_wizard()
+        except (KeyboardInterrupt, EOFError):
+            pass
 
     console.rule("[bold bright_blue]SimpleMode OS — Terminal Assistant[/]")
     console.print(_safe_text(f"Mode: {args.mode} | Type topics for help | quit to exit"))

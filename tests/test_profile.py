@@ -58,11 +58,26 @@ def test_legacy_profile_rejects_invalid_values(tmp_path: Path) -> None:
     assert read_legacy_profile(tmp_path) == {"DESKTOP_STYLE": "linux"}
     assert not has_valid_profile(tmp_path)
 
-
 def test_legacy_profile_is_valid_when_complete(tmp_path: Path) -> None:
     (tmp_path / ".simplemode-profile").write_text(
         "USER_TYPE=beginner\nDESKTOP_STYLE=linux\n",
         encoding="utf-8",
     )
-
     assert has_valid_profile(tmp_path)
+
+def test_run_wizard_creates_profile(tmp_path: Path) -> None:
+    from aie.profile import run_wizard
+
+    inputs = iter(["2", "3"])  # elder, windows
+    outputs: list[str] = []
+
+    profile = run_wizard(
+        home=tmp_path,
+        input_fn=lambda prompt: next(inputs),
+        output_fn=outputs.append,
+    )
+    assert profile.user_type == "elder"
+    assert profile.desktop_style == "windows"
+    assert has_valid_profile(tmp_path)
+    assert any("Welcome to AIE" in o for o in outputs)
+
