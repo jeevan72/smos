@@ -16,6 +16,12 @@
   Instant answers from curated local knowledge, sub-millisecond package management, multi-turn conversation sessions, and zero command hallucinations.
 </p>
 
+<p align="center">
+  <a href="#-terminal-showcase">
+    <img src="docs/assets/screenshot.png" alt="AIE Terminal Assistant Screenshot" width="880" style="border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,0.5);">
+  </a>
+</p>
+
 [Quick Start](#-quick-start) • [Architecture](#-architecture) • [Benchmarks](#-performance--micro-delay-benchmarks) • [Feature Matrix](#-feature-comparison) • [Installation](#-installation) • [Security](#-security-invariants--trust-boundary)
 
 </div>
@@ -23,6 +29,10 @@
 ---
 
 ## 🖥️ Terminal Showcase
+
+<p align="center">
+  <img src="docs/assets/terminal_demo.svg" alt="AIE Interactive Terminal Demo" width="880">
+</p>
 
 ### 1. Instant Safe Package Management (Zero-LLM Fast Path)
 Commands are intercepted deterministically in **< 1 ms**, showing the exact action with explicit confirmation before execution:
