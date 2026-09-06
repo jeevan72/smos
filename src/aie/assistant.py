@@ -555,7 +555,7 @@ class SimpleModeAssistant:
         table.add_row("[bold]Total Execution Time[/]", f"[bold]{total:.2f} ms[/]")
         console.print(table)
 
-    def process(self, user_input: str) -> bool:
+    def process(self, user_input: str, extra_context: str = "") -> bool:
         t0 = time.perf_counter()
         original = user_input.strip()
         control = parse_control_command(original)
@@ -638,22 +638,30 @@ class SimpleModeAssistant:
         turn.update({"route": route, "rag_sources": [str(chunk.source) for chunk in rag_chunks], "system_context": [fact.name for fact in facts]})
 
         if rag_chunks:
-            self._show_rag_result(rag_chunks, facts, query)
+            self._show_rag_result(rag_chunks, facts, query, extra_context=extra_context)
             turn.update({"status": "answer", "topic": rag_chunks[0].document, "confidence": "retrieved"})
         else:
             result = self.pagetree.lookup_detailed(query, intent)
             if result is None:
                 if isinstance(self.provider, ExtractiveProvider):
-                    self._show_no_match(query)
-                    turn["status"] = "no_match"
+                    if extra_context:
+                        self._fetch_answer(query, f"Piped terminal input:\n```\n{extra_context}\n```", "Piped input summary:", "🤖 Assistant — Piped Data")
+                        turn.update({"status": "answer", "topic": "piped_input", "confidence": "extractive"})
+                    else:
+                        self._show_no_match(query)
+                        turn["status"] = "no_match"
                 else:
-                    self._show_model_fallback(query)
+                    self._show_model_fallback(query, extra_context=extra_context)
                     turn.update({"status": "answer", "topic": "model", "confidence": "model"})
             elif result.confidence == "low":
-                self._show_ambiguous(result)
-                turn.update({"status": "ambiguous", "topic": result.topic, "confidence": result.confidence})
+                if extra_context and not isinstance(self.provider, ExtractiveProvider):
+                    self._show_model_fallback(query, extra_context=extra_context)
+                    turn.update({"status": "answer", "topic": "model", "confidence": "model"})
+                else:
+                    self._show_ambiguous(result)
+                    turn.update({"status": "ambiguous", "topic": result.topic, "confidence": result.confidence})
             else:
-                self._show_result(result, query)
+                self._show_result(result, query, extra_context=extra_context)
                 turn.update({"status": "answer", "topic": result.topic, "confidence": result.confidence, "score": result.score})
 
         t_end = time.perf_counter()
@@ -708,13 +716,25 @@ class SimpleModeAssistant:
                 answer = self.provider.answer(query, context, self.mode)
             except RuntimeError as error:
                 answer = context + f"\n\n> Local model unavailable: {error}"
+            if self.mode == "code":
+                from rich.syntax import Syntax
+                clean = answer.strip()
+                if clean.startswith("```") and clean.endswith("```"):
+                    lines = clean.splitlines()
+                    lang = lines[0].lstrip("`").strip() or "bash"
+                    clean = "\n".join(lines[1:-1]).strip()
+                else:
+                    lang = "bash"
+                syntax = Syntax(clean, lang, theme="monokai", line_numbers=False)
+                console.print(Panel(syntax, title="💻 Code / Command", border_style="cyan", box=box.ROUNDED))
+                return answer
             body = Group(Text.from_markup(header + "\n\n"), Markdown(answer))
             console.print(Panel(body, title=title, border_style="bright_blue", box=box.ROUNDED))
             return answer
 
         accumulated: list[str] = []
         try:
-            with console.status("[bold cyan]Consulting local AI model...[/bold cyan]", spinner="dots") as status:
+            with console.status("[bold cyan]Consulting AI model...[/bold cyan]", spinner="dots") as status:
                 token_iter = self.provider.stream_answer(query, context, self.mode)
                 try:
                     first = next(token_iter)
@@ -744,37 +764,52 @@ class SimpleModeAssistant:
 
             return "".join(accumulated)
         except RuntimeError as error:
-            answer = context + f"\n\n> Local model unavailable: {error}"
+            answer = context + f"\n\n> AI model unavailable: {error}"
             body = Group(Text.from_markup(header + "\n\n"), Markdown(answer))
             console.print(Panel(body, title=title, border_style="bright_blue", box=box.ROUNDED))
             return answer
 
-    def _show_result(self, result: SearchResult, query: str) -> None:
+    def _show_result(self, result: SearchResult, query: str, extra_context: str = "") -> None:
         intro = {
             "elder": "Here are the steps:",
             "beginner": "Here is the most relevant guide:",
             "advanced": f"Topic: {result.topic} (confidence: {result.confidence})",
+            "code": "Here is the suggested command/code:",
         }.get(self.mode, "Here is the most relevant guide:")
-        self._fetch_answer(query, result.content, intro, f"🤖 Assistant — {result.topic}")
+        content = result.content
+        if extra_context:
+            content = f"{content}\n\nPiped terminal input:\n```\n{extra_context.strip()}\n```"
+        self._fetch_answer(query, content, intro, f"🤖 Assistant — {result.topic}")
         related = self.pagetree.related_topics(result.topic, query)
         if related:
             console.print(_safe_text(f"Related topics: {', '.join(related)}"))
 
-    def _show_rag_result(self, chunks: tuple[RagChunk, ...], facts: tuple[SystemFact, ...], query: str) -> None:
+    def _show_rag_result(self, chunks: tuple[RagChunk, ...], facts: tuple[SystemFact, ...], query: str, extra_context: str = "") -> None:
         context_parts = [f"Source: {chunk.source}\n{chunk.content}" for chunk in chunks]
         if facts:
             context_parts.append("Current system state (diagnostic only):\n" + "\n\n".join(f"{fact.name}:\n{fact.value}" for fact in facts))
+        if extra_context:
+            context_parts.append(f"Piped terminal input:\n```\n{extra_context.strip()}\n```")
         context = "\n\n---\n\n".join(context_parts)
         self._fetch_answer(query, context, "Retrieved local guidance:", "🤖 Assistant — local RAG")
         source_names = ", ".join(str(chunk.source) for chunk in chunks)
         console.print(_safe_text(f"Sources: {source_names}"))
 
-    def _show_model_fallback(self, query: str) -> None:
-        context = (
-            "No matching local guide was found. Answer the user's general question directly, "
-            "but clearly say when you are uncertain. Do not claim to have inspected or changed the computer."
-        )
-        self._fetch_answer(query, context, "Answer from the local Qwen model:", "🤖 Assistant — Qwen")
+    def _show_model_fallback(self, query: str, extra_context: str = "") -> None:
+        if extra_context:
+            context = (
+                f"Piped terminal input:\n```\n{extra_context.strip()}\n```\n\n"
+                "Analyze the terminal data above and answer the user's question directly."
+            )
+            self._fetch_answer(query, context, "Piped terminal output analysis:", "🤖 Assistant — Log & Output Analysis")
+        else:
+            context = (
+                "No matching local guide was found. Answer the user's general question directly, "
+                "but clearly say when you are uncertain. Do not claim to have inspected or changed the computer."
+            )
+            title = "🤖 Assistant — Code" if self.mode == "code" else "🤖 Assistant"
+            self._fetch_answer(query, context, "Answer:", title)
+
 
     def _show_ambiguous(self, result: SearchResult) -> None:
         choices = (result.topic,) + result.alternatives
@@ -807,21 +842,87 @@ class SimpleModeAssistant:
         console.print(_safe_text("Every system-changing command needs explicit confirmation. Type quit to leave."))
 
 
+def install_shell_integration() -> int:
+    """Install bash hotkey integration (Alt+I) into ~/.bashrc."""
+    bashrc = Path.home() / ".bashrc"
+    marker_start = "# >>> AIE SHELL INTEGRATION >>>"
+    marker_end = "# <<< AIE SHELL INTEGRATION <<<"
+    integration_code = (
+        f"{marker_start}\n"
+        "_aie_bash_shortcut() {\n"
+        "    if [[ -n \"$READLINE_LINE\" ]]; then\n"
+        "        echo \"\"\n"
+        "        aie --ask \"$READLINE_LINE\"\n"
+        "        READLINE_LINE=\"\"\n"
+        "        READLINE_POINT=0\n"
+        "    fi\n"
+        "}\n"
+        "bind -x '\"\\ei\": _aie_bash_shortcut' 2>/dev/null || true # Alt+i\n"
+        f"{marker_end}\n"
+    )
+    content = bashrc.read_text("utf-8") if bashrc.exists() else ""
+    if marker_start in content and marker_end in content:
+        start_idx = content.find(marker_start)
+        end_idx = content.find(marker_end) + len(marker_end)
+        content = content[:start_idx].rstrip() + "\n\n" + integration_code + content[end_idx:].lstrip()
+    else:
+        content = content.rstrip() + "\n\n" + integration_code
+    bashrc.write_text(content, "utf-8")
+    console.print(Panel(
+        f"✓ AIE shell integration installed to {bashrc}\n\n"
+        "Shortcut registered: [bold cyan]Alt+I[/bold cyan] (explains/runs current command line)\n"
+        "Reload your shell with: [dim]source ~/.bashrc[/dim]",
+        title="🤖 Shell Integration",
+        border_style="green",
+    ))
+    return 0
+
+
+def uninstall_shell_integration() -> int:
+    """Remove bash hotkey integration from ~/.bashrc."""
+    bashrc = Path.home() / ".bashrc"
+    marker_start = "# >>> AIE SHELL INTEGRATION >>>"
+    marker_end = "# <<< AIE SHELL INTEGRATION <<<"
+    if not bashrc.exists():
+        console.print(_safe_text("No ~/.bashrc found."))
+        return 0
+    content = bashrc.read_text("utf-8")
+    if marker_start in content and marker_end in content:
+        start_idx = content.find(marker_start)
+        end_idx = content.find(marker_end) + len(marker_end)
+        new_content = (content[:start_idx].rstrip() + "\n" + content[end_idx:].lstrip()).strip() + "\n"
+        bashrc.write_text(new_content, "utf-8")
+        console.print(Panel(
+            f"✓ AIE shell integration removed from {bashrc}\n\n"
+            "Reload your shell with: [dim]source ~/.bashrc[/dim]",
+            title="🤖 Shell Integration",
+            border_style="green",
+        ))
+    else:
+        console.print(_safe_text("No AIE shell integration found in ~/.bashrc."))
+    return 0
+
+
 def main():
     from aie import __version__
     from aie.profile import has_valid_profile, run_wizard
 
     parser = argparse.ArgumentParser(
         description="AIE — Offline-first local AI terminal assistant for Linux",
-        epilog="Examples:\n  aie install cmake\n  aie \"how to connect to wifi\"\n  aie --profile \"why is my network down\"\n  aie setup",
+        epilog="Examples:\n  aie install cmake\n  aie \"how to connect to wifi\"\n  cat error.log | aie \"why did this fail?\"\n  aie -c \"sort files by size\"\n  aie setup",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("-v", "--version", action="version", version=f"aie {__version__}")
     parser.add_argument("--setup", "--init", action="store_true", help="Launch interactive configuration wizard")
+    parser.add_argument("--install-integration", action="store_true", help="Install Bash shell hotkey integration (Alt+I)")
+    parser.add_argument("--uninstall-integration", action="store_true", help="Remove Bash shell hotkey integration")
+    parser.add_argument("-c", "--code", action="store_true", help="Generate shell command or code directly without conversational text")
     parser.add_argument("--knowledge", default="knowledge", help="Path to knowledge directory")
-    parser.add_argument("--mode", default="beginner", choices=["elder", "beginner", "advanced"], help="User mode")
-    parser.add_argument("--provider", default="ollama", choices=["offline", "ollama"], help="Answer provider (ollama or offline)")
-    parser.add_argument("--ollama-model", default=DEFAULT_MODEL, help="Local Ollama model when --provider=ollama")
+    parser.add_argument("--mode", default="beginner", choices=["elder", "beginner", "advanced", "code"], help="User mode")
+    parser.add_argument("--provider", default="ollama", choices=["offline", "ollama", "openai", "openai_compatible", "groq", "deepseek"], help="Answer provider")
+    parser.add_argument("--ollama-model", default=DEFAULT_MODEL, help="Model name for provider")
+    parser.add_argument("--api-key", help="API key for cloud/OpenAI-compatible provider")
+    parser.add_argument("--api-base-url", help="Base URL for OpenAI-compatible provider")
     parser.add_argument("--rag-knowledge", action="append", default=[], metavar="DIR", help="Additional local documentation directory")
     parser.add_argument("--ask", metavar="QUESTION", help="Answer one question and exit")
     parser.add_argument("--no-stream", action="store_true", help="Disable live token streaming")
@@ -832,19 +933,36 @@ def main():
     if args.debug:
         logging.basicConfig(level=logging.DEBUG)
 
+    if args.install_integration:
+        return install_shell_integration()
+    if args.uninstall_integration:
+        return uninstall_shell_integration()
+
     query_text = args.ask or (" ".join(args.query).strip() if args.query else None)
+
+    # Ingest piped stdin when not running in an interactive terminal
+    stdin_data = ""
+    if not sys.stdin.isatty():
+        try:
+            stdin_data = sys.stdin.read(32768)
+        except Exception:
+            stdin_data = ""
+        if stdin_data and not query_text:
+            query_text = "Analyze this terminal output and explain any errors or relevant details."
 
     # First-run or explicit wizard invocation
     if args.setup or query_text in {"setup", "init"}:
         run_wizard()
         return 0
 
+    effective_mode = "code" if args.code else args.mode
+
     # Fast-path for package requests: requires no knowledge base or model loading
     if query_text and package_plan(query_text) is not None:
         try:
             assistant = SimpleModeAssistant(
                 knowledge_dir="",
-                mode=args.mode,
+                mode=effective_mode,
                 enable_profiling=args.profile,
                 stream=not args.no_stream,
             )
@@ -877,10 +995,16 @@ def main():
         system_knowledge = Path("/etc/aie/knowledge")
         if system_knowledge.is_dir():
             rag_dirs.append(system_knowledge)
+        provider = build_provider(
+            name=args.provider,
+            model=args.ollama_model,
+            base_url=args.api_base_url,
+            api_key=args.api_key,
+        )
         assistant = SimpleModeAssistant(
             knowledge_dir,
-            args.mode,
-            provider=build_provider(args.provider, args.ollama_model),
+            effective_mode,
+            provider=provider,
             rag_knowledge_dirs=rag_dirs,
             enable_profiling=args.profile,
             stream=not args.no_stream,
@@ -891,7 +1015,7 @@ def main():
 
     if query_text:
         try:
-            assistant.process(query_text)
+            assistant.process(query_text, extra_context=stdin_data)
         except KeyboardInterrupt:
             console.print(Panel("Cancelled.", border_style="yellow"))
             return 130
@@ -916,7 +1040,7 @@ def main():
             pass
 
     console.rule("[bold bright_blue]SimpleMode OS — Terminal Assistant[/]")
-    console.print(_safe_text(f"Mode: {args.mode} | Type topics for help | quit to exit"))
+    console.print(_safe_text(f"Mode: {effective_mode} | Type topics for help | quit to exit"))
     assistant.greet()
     while True:
         try:
@@ -937,3 +1061,4 @@ def main():
 
 if __name__ == "__main__":
     raise SystemExit(main())
+

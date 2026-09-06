@@ -328,3 +328,83 @@ def test_package_plan_fast_path_in_main(monkeypatch: pytest.MonkeyPatch) -> None
     # Even if knowledge dir does not exist, the package fast-path should succeed and exit 0
     exit_code = main()
     assert exit_code == 0
+
+
+def test_openai_compatible_provider_answer(monkeypatch: pytest.MonkeyPatch) -> None:
+    from unittest.mock import MagicMock
+    from aie.providers import OpenAICompatibleProvider, build_provider
+
+    mock_resp = MagicMock()
+    mock_resp.read.return_value = b'{"choices": [{"message": {"content": "Use ip addr"}}]}'
+    mock_resp.__enter__.return_value = mock_resp
+
+    monkeypatch.setattr(providers_module.urllib.request, "urlopen", lambda *_, **__: mock_resp)
+    provider = OpenAICompatibleProvider("gpt-4o-mini", api_key="sk-test")
+    answer = provider.answer("check ip", "some context", "beginner")
+    assert answer == "Use ip addr"
+
+    built = build_provider("openai", model="gpt-4o-mini", api_key="sk-test")
+    assert isinstance(built, OpenAICompatibleProvider)
+
+
+def test_openai_compatible_provider_streaming(monkeypatch: pytest.MonkeyPatch) -> None:
+    from unittest.mock import MagicMock
+    from aie.providers import OpenAICompatibleProvider
+
+    lines = [
+        b'data: {"choices": [{"delta": {"content": "ls "}}]}\n',
+        b'data: {"choices": [{"delta": {"content": "-la"}}]}\n',
+        b'data: [DONE]\n',
+    ]
+    mock_resp = MagicMock()
+    mock_resp.__iter__.return_value = iter(lines)
+    mock_resp.__enter__.return_value = mock_resp
+
+    monkeypatch.setattr(providers_module.urllib.request, "urlopen", lambda *_, **__: mock_resp)
+    provider = OpenAICompatibleProvider("gpt-4o-mini", api_key="sk-test")
+    tokens = list(provider.stream_answer("list files", "context", "code"))
+    assert tokens == ["ls ", "-la"]
+
+
+def test_process_with_extra_context(monkeypatch: pytest.MonkeyPatch) -> None:
+    from aie.assistant import SimpleModeAssistant
+    from aie.providers import ExtractiveProvider
+
+    assistant = SimpleModeAssistant(
+        knowledge_dir=str(KNOWLEDGE),
+        mode="beginner",
+        provider=ExtractiveProvider(),
+    )
+    result = assistant.process("unknown query without match", extra_context="error: kernel panic")
+    assert result is True
+    assert assistant.history[-1]["status"] == "answer"
+
+
+def test_shell_integration_install_and_uninstall(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from aie.assistant import install_shell_integration, uninstall_shell_integration
+
+    fake_bashrc = tmp_path / ".bashrc"
+    fake_bashrc.write_text("# existing bashrc content\nexport FOO=1\n", encoding="utf-8")
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+
+    # Install
+    ret = install_shell_integration()
+    assert ret == 0
+    installed = fake_bashrc.read_text("utf-8")
+    assert ">>> AIE SHELL INTEGRATION >>>" in installed
+    assert "Alt+i" in installed
+    assert "export FOO=1" in installed
+
+    # Idempotent re-install
+    ret = install_shell_integration()
+    assert ret == 0
+    assert installed.count(">>> AIE SHELL INTEGRATION >>>") == 1
+
+    # Uninstall
+    ret = uninstall_shell_integration()
+    assert ret == 0
+    uninstalled = fake_bashrc.read_text("utf-8")
+    assert ">>> AIE SHELL INTEGRATION >>>" not in uninstalled
+    assert "export FOO=1" in uninstalled
+
+
