@@ -56,14 +56,17 @@ class LocalRag:
 
     def __init__(
         self,
-        knowledge_dirs: Iterable[str | Path],
+        knowledge_dirs: Iterable[str | Path] | str | Path,
         chunk_words: int = 220,
         cache_path: Path | None = None,
     ) -> None:
+        if isinstance(knowledge_dirs, (str, Path)):
+            knowledge_dirs = [knowledge_dirs]
         self.knowledge_dirs = tuple(Path(path).resolve() for path in knowledge_dirs)
         self.chunk_words = chunk_words
         self.cache_path = cache_path or default_cache_path()
         self.loaded_from_cache: bool = False
+
 
         # Discover source files and compute signature for cache invalidation
         self._source_files = self._discover_sources()
@@ -168,10 +171,11 @@ class LocalRag:
         chunks: list[RagChunk] = []
         for source in self._source_files:
             try:
-                text = source.read_text(encoding="utf-8")
-            except OSError:
+                text = source.read_text(encoding="utf-8", errors="replace")
+            except (OSError, UnicodeError):
                 continue
             for content in self._chunk_document(text):
+
                 chunks.append(RagChunk(source.stem, source, content, 0.0))
         return tuple(chunks)
 

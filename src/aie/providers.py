@@ -82,9 +82,11 @@ class OllamaHTTPProvider:
             "model": self.model,
             "prompt": prompt,
             "stream": stream,
+            "think": False,
             "keep_alive": "5m",
             "options": {
                 "temperature": 0.2,
+                "num_predict": 500,
             },
         }
         data = json.dumps(payload).encode("utf-8")
@@ -103,7 +105,11 @@ class OllamaHTTPProvider:
             with urllib.request.urlopen(req, timeout=self.timeout) as resp:
                 raw = resp.read().decode("utf-8")
                 result = json.loads(raw)
-                return str(result.get("response", "")).strip()
+                ans = str(result.get("response", "")).strip()
+                if not ans and result.get("thinking"):
+                    ans = str(result.get("thinking", "")).strip()
+                return ans
+
         except urllib.error.HTTPError as error:
             body = ""
             try:
@@ -140,11 +146,12 @@ class OllamaHTTPProvider:
                         chunk = json.loads(line.decode("utf-8"))
                     except json.JSONDecodeError:
                         continue
-                    token = chunk.get("response", "")
+                    token = chunk.get("response", "") or chunk.get("thinking", "")
                     if token:
                         yield str(token)
                     if chunk.get("done", False):
                         break
+
         except urllib.error.HTTPError as error:
             body = ""
             try:
