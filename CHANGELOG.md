@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Direct `.gguf` file import and auto-registration into Ollama via `ensure_gguf_registered()` in `src/aie/providers.py`.
+- High-performance SQLite FTS5 knowledge database engine (`src/aie/knowledge_db.py`) indexing 57,000+ data points (Debian packages, wiki articles, official documentation, man pages) with sub-millisecond BM25 ranking.
+- CLI flags for knowledge database management: `--add-data <path.jsonl>`, `--knowledge-stats`, `--knowledge-db <path>`, and `--no-knowledge-db`.
+- Interactive REPL commands `:kb` / `:stats` for viewing indexed data points and database statistics.
 - Dynamic AI model selection and configuration (`src/aie/config.py`).
 - CLI flags for model switching: `--model` / `-m <name>`, `--list-models` / `--models`, and persistent configuration `--set-model <name>`.
 - Interactive REPL and terminal commands: `:model [name]` to view or dynamically switch active model, and `:models` to list available local models.

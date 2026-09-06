@@ -357,6 +357,49 @@ class OpenAICompatibleProvider:
             raise RuntimeError(f"API endpoint timed out after {self.timeout}s.") from error
 
 
+def ensure_gguf_registered(gguf_path: str, host: str | None = None) -> str:
+    """Ensure a local .gguf file path is registered in Ollama. Returns model tag."""
+    import subprocess
+    import tempfile
+    from pathlib import Path
+
+    p = Path(gguf_path).expanduser().resolve()
+    if not p.is_file():
+        raise FileNotFoundError(f"GGUF model file not found: {gguf_path}")
+
+    stem = p.stem.lower().replace("_", "-")
+    models = list_ollama_models(host=host)
+    model_names = [m["name"] for m in models]
+
+    # Check if qwen3.5:2b already exists for Qwen3.5-2B
+    if "qwen" in stem and "2b" in stem and "qwen3.5:2b" in model_names:
+        return "qwen3.5:2b"
+
+    target_tag = f"{stem}:local"
+    if target_tag in model_names:
+        return target_tag
+
+    # Import via temporary Modelfile
+    with tempfile.NamedTemporaryFile("w", delete=False) as tf:
+        tf.write(f"FROM {p}\n")
+        mf_path = tf.name
+
+    try:
+        res = subprocess.run(
+            ["ollama", "create", target_tag, "-f", mf_path],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if res.returncode == 0:
+            return target_tag
+    finally:
+        if os.path.exists(mf_path):
+            os.remove(mf_path)
+
+    return target_tag
+
+
 def build_provider(
     name: str = "offline",
     model: str = DEFAULT_MODEL,
@@ -367,6 +410,8 @@ def build_provider(
     if name == "offline":
         return ExtractiveProvider()
     if name in {"ollama", "http"}:
+        if model.endswith(".gguf") or (os.path.exists(model) and os.path.isfile(model)):
+            model = ensure_gguf_registered(model, host=host)
         return OllamaHTTPProvider(model=model, host=host)
     if name in {"openai", "openai_compatible", "groq", "deepseek"}:
         default_model = "gpt-4o-mini" if model == DEFAULT_MODEL else model

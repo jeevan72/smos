@@ -20,6 +20,7 @@ import time
 from typing import Any, Callable, Iterable, Iterator, Sequence
 
 from .intents import DEFAULT_CLASSIFIER, RequestKind, classify_request
+from .knowledge_db import get_knowledge_db_path, search_knowledge_db
 from .providers import AnswerProvider, DEFAULT_MODEL, ExtractiveProvider, build_provider
 from .rag import LocalRag, RagChunk, RagRouter
 from .session import Session, SessionManager
@@ -487,6 +488,7 @@ class SimpleModeAssistant:
         action_runner: Callable[[tuple[str, ...]], int] | None = None,
         enable_profiling: bool = False,
         stream: bool = True,
+        knowledge_db_path: Path | str | None = None,
     ):
         self.knowledge_dir = knowledge_dir
         self.mode = mode
@@ -494,6 +496,7 @@ class SimpleModeAssistant:
         self.stream = stream
         self.history: list[dict[str, object]] = []
         self.confirm_fn = confirm_fn or (lambda prompt: Prompt.ask(prompt, choices=["y", "n"], default="y"))
+        self._custom_confirm_fn = confirm_fn is not None
         self._provider = provider
         self.knowledge_roots = (knowledge_dir, *rag_knowledge_dirs)
         self._rag: LocalRag | None = None
@@ -502,6 +505,13 @@ class SimpleModeAssistant:
         self._pagetree: PageTree | None = None
         self.action_confirm_fn = action_confirm_fn or confirm
         self.action_runner = action_runner or self._run_action
+        env_db = os.getenv("AIE_KNOWLEDGE_DB")
+        if knowledge_db_path is not None:
+            self.knowledge_db_path: Path | None = Path(knowledge_db_path)
+        elif env_db:
+            self.knowledge_db_path = Path(env_db).expanduser().resolve()
+        else:
+            self.knowledge_db_path = None
 
     @property
     def pagetree(self) -> PageTree:
@@ -570,6 +580,8 @@ class SimpleModeAssistant:
         self._show_topics()
 
     def _confirm_corrections(self, text: str, candidates: tuple[Correction, ...]) -> tuple[str, bool]:
+        if not self._custom_confirm_fn and not sys.stdin.isatty():
+            return text, False
         spans = _correction_spans(text)
         if not spans:
             return text, False
@@ -706,8 +718,40 @@ class SimpleModeAssistant:
             turn.update({"status": "answer", "topic": rag_chunks[0].document, "confidence": "retrieved"})
         else:
             result = self.pagetree.lookup_detailed(query, intent)
-            if result is None or (not isinstance(self.provider, ExtractiveProvider) and result.confidence != "high"):
-                if isinstance(self.provider, ExtractiveProvider):
+            if result is None or result.confidence == "low" or (not isinstance(self.provider, ExtractiveProvider) and result.confidence != "high"):
+                kb_results = (
+                    search_knowledge_db(query, db_path=self.knowledge_db_path, limit=3)
+                    if self.knowledge_db_path and self.knowledge_db_path.is_file()
+                    else []
+                )
+                if kb_results:
+                    kb_chunks = tuple(
+                        RagChunk(
+                            document=r["title"],
+                            source=r["url"] or r["source"],
+                            content=r["content"],
+                            score=r["score"],
+                        )
+                        for r in kb_results
+                    )
+                    answer_text = self._show_rag_result(
+                        kb_chunks,
+                        facts,
+                        query,
+                        extra_context=extra_context,
+                        history=history_seq,
+                        title="🤖 Assistant — Knowledge Base",
+                    )
+                    turn.update({
+                        "status": "answer",
+                        "topic": kb_chunks[0].document,
+                        "confidence": "knowledge_db",
+                        "rag_sources": [str(c.source) for c in kb_chunks],
+                    })
+                elif result is not None and result.confidence == "low":
+                    self._show_ambiguous(result)
+                    turn.update({"status": "ambiguous", "topic": result.topic, "confidence": result.confidence})
+                elif isinstance(self.provider, ExtractiveProvider):
                     if extra_context:
                         answer_text = self._fetch_answer(query, f"Piped terminal input:\n```\n{extra_context}\n```", "Piped input summary:", "🤖 Assistant — Piped Data", history=history_seq)
                         turn.update({"status": "answer", "topic": "piped_input", "confidence": "extractive"})
@@ -717,9 +761,6 @@ class SimpleModeAssistant:
                 else:
                     answer_text = self._show_model_fallback(query, extra_context=extra_context, history=history_seq)
                     turn.update({"status": "answer", "topic": "model", "confidence": "model"})
-            elif result.confidence == "low":
-                self._show_ambiguous(result)
-                turn.update({"status": "ambiguous", "topic": result.topic, "confidence": result.confidence})
             else:
                 answer_text = self._show_result(result, query, extra_context=extra_context, history=history_seq)
                 turn.update({"status": "answer", "topic": result.topic, "confidence": result.confidence, "score": result.score})
@@ -870,6 +911,7 @@ class SimpleModeAssistant:
         query: str,
         extra_context: str = "",
         history: Sequence[dict[str, Any]] | None = None,
+        title: str = "🤖 Assistant — local RAG",
     ) -> str:
         context_parts = [f"Source: {chunk.source}\n{chunk.content}" for chunk in chunks]
         if facts:
@@ -877,7 +919,7 @@ class SimpleModeAssistant:
         if extra_context:
             context_parts.append(f"Piped terminal input:\n```\n{extra_context.strip()}\n```")
         context = "\n\n---\n\n".join(context_parts)
-        ans = self._fetch_answer(query, context, "Retrieved local guidance:", "🤖 Assistant — local RAG", history=history)
+        ans = self._fetch_answer(query, context, "Retrieved local guidance:", title, history=history)
         source_names = ", ".join(dict.fromkeys(str(chunk.source) for chunk in chunks))
         console.print(_safe_text(f"Sources: {source_names}"))
         return ans
@@ -1038,6 +1080,7 @@ def run_repl(assistant: SimpleModeAssistant, session: Session) -> int:
                 ":history           - Show previous messages in this session\n"
                 ":model [name]      - View or dynamically switch active AI model\n"
                 ":models            - List available local Ollama models\n"
+                ":kb, :stats        - Display offline knowledge base statistics\n"
                 ":mode <m>          - Switch mode to elder, beginner, advanced, or code\n"
                 ":session           - Display active session ID and message count\n"
                 ":exit, :q          - Exit REPL",
@@ -1091,6 +1134,20 @@ def run_repl(assistant: SimpleModeAssistant, session: Session) -> int:
                 except Exception as err:
                     console.print(f"[red]Failed to switch model:[/red] {err}")
             continue
+        if cmd in {":kb", ":knowledge", ":stats"}:
+            from aie.knowledge_db import get_knowledge_db_stats
+            stats = get_knowledge_db_stats(assistant.knowledge_db_path)
+            if not stats.get("exists"):
+                console.print("[yellow]Knowledge database has not been initialized.[/yellow]")
+            else:
+                console.print(Panel(
+                    f"• Total Data Points: [bold cyan]{stats['count']:,}[/bold cyan]\n"
+                    f"• Database Size: [magenta]{stats['size_mb']} MB[/magenta]\n"
+                    f"• Location: [dim]{stats['path']}[/dim]",
+                    title="📚 Knowledge Base Statistics",
+                    border_style="bright_blue",
+                ))
+            continue
         if cmd.startswith(":mode"):
             parts = user_input.split(maxsplit=1)
             if len(parts) == 1:
@@ -1142,6 +1199,10 @@ def main():
     parser.add_argument("--api-key", help="API key for cloud/OpenAI-compatible provider")
     parser.add_argument("--api-base-url", help="Base URL for OpenAI-compatible provider")
     parser.add_argument("--rag-knowledge", action="append", default=[], metavar="DIR", help="Additional local documentation directory")
+    parser.add_argument("--add-data", "--import-data", metavar="JSONL_FILE", help="Import external JSONL data points into knowledge database")
+    parser.add_argument("--knowledge-stats", action="store_true", help="Display knowledge base data point statistics")
+    parser.add_argument("--knowledge-db", metavar="DB_FILE", default=None, help="Path to SQLite knowledge database file")
+    parser.add_argument("--no-knowledge-db", action="store_true", help="Disable SQLite knowledge database retrieval")
     parser.add_argument("--ask", metavar="QUESTION", help="Answer one question and exit")
     parser.add_argument("--no-stream", action="store_true", help="Disable live token streaming")
     parser.add_argument("--profile", action="store_true", help="Display execution latency breakdown across processing stages")
@@ -1237,6 +1298,40 @@ def main():
         console.print("[dim]Set default model: [green]aie --set-model <name>[/green][/dim]\n")
         return 0
 
+    if args.add_data:
+        from aie.knowledge_db import import_jsonl_data, get_knowledge_db_stats
+        try:
+            with console.status(f"[bold cyan]Importing data points from {args.add_data}...[/bold cyan]", spinner="dots"):
+                count = import_jsonl_data(args.add_data)
+            stats = get_knowledge_db_stats()
+            console.print(Panel(
+                f"[bold green]Successfully imported {count:,} data points![/bold green]\n\n"
+                f"• Total Data Points: [bold cyan]{stats['count']:,}[/bold cyan]\n"
+                f"• Database Size: [magenta]{stats['size_mb']} MB[/magenta]\n"
+                f"• Location: [dim]{stats['path']}[/dim]",
+                title="📚 Knowledge Base Updated",
+                border_style="green",
+            ))
+            return 0
+        except Exception as err:
+            console.print(Panel(f"Failed to import data: {err}", border_style="red"))
+            return 1
+
+    if args.knowledge_stats:
+        from aie.knowledge_db import get_knowledge_db_stats
+        stats = get_knowledge_db_stats()
+        if not stats.get("exists"):
+            console.print(Panel("Knowledge database has not been initialized yet.", title="📚 Knowledge Base", border_style="yellow"))
+        else:
+            console.print(Panel(
+                f"• Total Data Points: [bold cyan]{stats['count']:,}[/bold cyan]\n"
+                f"• Database Size: [magenta]{stats['size_mb']} MB[/magenta]\n"
+                f"• Location: [dim]{stats['path']}[/dim]",
+                title="📚 Knowledge Base Statistics",
+                border_style="bright_blue",
+            ))
+        return 0
+
     query_text = args.ask or (" ".join(args.query).strip() if args.query else None)
 
     # Ingest piped stdin when not running in an interactive terminal
@@ -1302,6 +1397,15 @@ def main():
             base_url=args.api_base_url,
             api_key=args.api_key,
         )
+        effective_db = None
+        if not args.no_knowledge_db:
+            if args.knowledge_db:
+                effective_db = Path(args.knowledge_db).expanduser().resolve()
+            else:
+                db_cand = get_knowledge_db_path()
+                if db_cand.is_file():
+                    effective_db = db_cand
+
         assistant = SimpleModeAssistant(
             knowledge_dir,
             effective_mode,
@@ -1309,6 +1413,7 @@ def main():
             rag_knowledge_dirs=rag_dirs,
             enable_profiling=args.profile,
             stream=not args.no_stream,
+            knowledge_db_path=effective_db,
         )
     except (OSError, ValueError) as error:
         console.print(_safe_text(f"Error: Knowledge base is unavailable: {error}"))

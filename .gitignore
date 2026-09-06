@@ -33,5 +33,7 @@ htmlcov/
 *~
 .DS_Store
 
-# Logs
+# Logs & databases
 *.log
+*.db
+*.sqlite3

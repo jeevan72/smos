@@ -299,8 +299,8 @@ $ aie --profile "chmod 755 test.sh"
 ╰──────────────────────┴──────────╯
 ```
 
-### 7. Dynamic Model Selection & Configuration
-Easily list, switch, and persist your preferred local AI models:
+### 7. Dynamic Model Selection & GGUF Integration
+Easily list, switch, and persist your preferred local AI models, including raw `.gguf` weight files:
 ```bash
 # List all locally installed Ollama models and view active model
 aie --list-models
@@ -309,14 +309,35 @@ aie --list-models
 aie -m llama3.2:3b "explain linux network namespaces"
 aie --model mistral:7b "how do cgroups work?"
 
+# Run directly with a local GGUF model file (auto-registered into Ollama)
+aie -m /path/to/Qwen3.5-2B-Q4_K_M.gguf "what is a systemd cgroup?"
+
 # Permanently set your default model (persisted in ~/.config/aie/config.json)
-aie --set-model llama3.2:3b
+aie --set-model qwen3.5:2b
 
 # Dynamically inspect and change models inside the interactive REPL:
 $ aie --repl
 AIE REPL > :models                 # View available models table
 AIE REPL > :model                  # Display current active model
 AIE REPL > :model deepseek-r1:1.5b # Switch model on the fly
+```
+
+### 8. Massive Offline Knowledge Base (57,000+ Data Points)
+AIE includes a dedicated SQLite FTS5 BM25 search engine for lightning-fast sub-millisecond retrieval across tens of thousands of Linux packages, Debian wiki guides, official documentation, and man pages:
+```bash
+# View current knowledge base statistics
+aie --knowledge-stats
+
+# Ingest external JSONL data points (e.g. packages, wiki, docs)
+aie --add-data /path/to/alltheinfo.jsonl
+
+# Sub-millisecond lookup offline (0.3ms - 2.5ms BM25 ranking)
+aie "what is 0ad?"
+aie "how to configure network-manager wifi"
+
+# Inspect knowledge base inside REPL
+$ aie --repl
+AIE REPL > :kb                     # View total indexed records & database size
 ```
 
 ---
@@ -342,10 +363,12 @@ aie/
 ├── pyproject.toml          # Modern PEP 621 / Hatchling project configuration
 ├── src/aie/                # Core assistant package
 │   ├── assistant.py        # CLI entry point, REPL, and query coordinator
+│   ├── config.py           # Persistent configuration management (~/.config/aie/config.json)
+│   ├── knowledge_db.py     # SQLite FTS5 BM25 search engine (57,000+ indexed data points)
 │   ├── intents.py          # Fast TF-IDF centroid intent classification (100% cov)
 │   ├── safety.py           # Hardened deterministic command security gate (100% cov)
 │   ├── session.py          # Multi-turn atomic session persistence & sliding window (98% cov)
-│   ├── providers.py        # Zero-dep Ollama HTTP streaming & offline extractive backends
+│   ├── providers.py        # Zero-dep Ollama HTTP streaming, GGUF auto-import & offline backends
 │   ├── rag.py              # In-memory lexical retriever with disk caching (93% cov)
 │   ├── system_context.py   # Non-destructive parallel diagnostic collector (85% cov)
 │   ├── interceptor.py      # Typo interceptor & command-not-found hook
@@ -353,7 +376,7 @@ aie/
 │   └── knowledge/          # Curated Linux markdown knowledge base
 ├── scripts/
 │   └── benchmark_delay.py  # Latency, delay time & throughput benchmark profiler
-└── tests/                  # 245+ unit, property, adversarial & stress tests
+└── tests/                  # 256 unit, property, adversarial, and performance tests
 ```
 
 ---

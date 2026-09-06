@@ -43,7 +43,7 @@ class RagChunk:
     """A retrieved, reviewable section of a local knowledge document."""
 
     document: str
-    source: Path
+    source: Path | str
     content: str
     score: float
 
@@ -207,28 +207,28 @@ class LocalRag:
 
     def search(self, query: str, limit: int = 3) -> tuple[RagChunk, ...]:
         query_tokens = tokenize(query)
-        if not query_tokens or not self._chunks:
-            return ()
-        query_vector = self._vector(query_tokens)
-        if not query_vector:
+        if not query_tokens:
             return ()
         ranked: list[RagChunk] = []
-        query_set = set(query_tokens)
-        for chunk in self._chunks:
-            chunk_tokens = tokenize(chunk.content)
-            common_tokens = query_set & set(chunk_tokens)
-            if not common_tokens:
-                continue
-            stem_tokens = set(tokenize(chunk.source.stem))
-            stem_match = bool(query_set & stem_tokens)
-            if len(query_tokens) >= 3 and len(common_tokens) < 2 and not stem_match:
-                continue
-            chunk_vector = self._vector(chunk_tokens)
-            score = sum(query_vector.get(token, 0.0) * chunk_vector.get(token, 0.0) for token in query_vector)
-            if stem_match:
-                score += 0.2 * len(query_set & stem_tokens)
-            if score > 0:
-                ranked.append(RagChunk(chunk.document, chunk.source, chunk.content, round(score, 4)))
+        if self._chunks:
+            query_vector = self._vector(query_tokens)
+            if query_vector:
+                query_set = set(query_tokens)
+                for chunk in self._chunks:
+                    chunk_tokens = tokenize(chunk.content)
+                    common_tokens = query_set & set(chunk_tokens)
+                    if not common_tokens:
+                        continue
+                    stem_tokens = set(tokenize(chunk.source.stem))
+                    stem_match = bool(query_set & stem_tokens)
+                    if len(query_tokens) >= 3 and len(common_tokens) < 2 and not stem_match:
+                        continue
+                    chunk_vector = self._vector(chunk_tokens)
+                    score = sum(query_vector.get(token, 0.0) * chunk_vector.get(token, 0.0) for token in query_vector)
+                    if stem_match:
+                        score += 0.2 * len(query_set & stem_tokens)
+                    if score > 0:
+                        ranked.append(RagChunk(chunk.document, chunk.source, chunk.content, round(score, 4)))
         ordered = sorted(ranked, key=lambda item: (-item.score, str(item.source)))
         cutoff = max(0.20, ordered[0].score * 0.35) if ordered else 0.20
         return tuple(item for item in ordered if item.score >= cutoff)[:limit]
