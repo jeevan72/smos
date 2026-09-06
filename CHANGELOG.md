@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Dynamic AI model selection and configuration (`src/aie/config.py`).
+- CLI flags for model switching: `--model` / `-m <name>`, `--list-models` / `--models`, and persistent configuration `--set-model <name>`.
+- Interactive REPL and terminal commands: `:model [name]` to view or dynamically switch active model, and `:models` to list available local models.
+- Local Ollama model discovery via `/api/tags` with parameters, quantization, size, and active indicator table.
 - Multi-turn conversation sessions (`src/aie/session.py`) with atomic file writes, session ID validation, and sliding-window context truncation.
 - CLI flags for conversation management: `--chat <id>`, `--repl`, `--list-chats`, and `--delete-chat`.
 - Direct code and shell generation modes (`--code`, `--shell`) bypassing conversational chatter.

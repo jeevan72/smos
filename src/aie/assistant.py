@@ -543,6 +543,19 @@ class SimpleModeAssistant:
     def provider(self, val: AnswerProvider) -> None:
         self._provider = val
 
+    @property
+    def model(self) -> str:
+        return getattr(self.provider, "model", "unknown")
+
+    def set_model(self, model_name: str) -> None:
+        cleaned = model_name.strip()
+        if not cleaned:
+            raise ValueError("Model name cannot be empty.")
+        if hasattr(self.provider, "model"):
+            self.provider.model = cleaned
+        else:
+            raise AttributeError("Current provider does not support changing models.")
+
     @staticmethod
     def _run_action(argv: tuple[str, ...]) -> int:
         return subprocess.run(argv, check=False).returncode
@@ -1020,12 +1033,14 @@ def run_repl(assistant: SimpleModeAssistant, session: Session) -> int:
             break
         if cmd == ":help":
             console.print(Panel(
-                ":help        - Show this help message\n"
-                ":clear       - Clear conversation history in this session\n"
-                ":history     - Show previous messages in this session\n"
-                ":mode <m>    - Switch mode to elder, beginner, advanced, or code\n"
-                ":session     - Display active session ID and message count\n"
-                ":exit, :q    - Exit REPL",
+                ":help              - Show this help message\n"
+                ":clear             - Clear conversation history in this session\n"
+                ":history           - Show previous messages in this session\n"
+                ":model [name]      - View or dynamically switch active AI model\n"
+                ":models            - List available local Ollama models\n"
+                ":mode <m>          - Switch mode to elder, beginner, advanced, or code\n"
+                ":session           - Display active session ID and message count\n"
+                ":exit, :q          - Exit REPL",
                 title="REPL Help",
                 border_style="cyan",
             ))
@@ -1045,6 +1060,36 @@ def run_repl(assistant: SimpleModeAssistant, session: Session) -> int:
             continue
         if cmd == ":session":
             console.print(f"Session ID: [bold cyan]{session.session_id}[/bold cyan] ({len(session.messages)} messages stored)")
+            continue
+        if cmd in {":models", "/models", "models"}:
+            from aie.providers import list_ollama_models
+            models = list_ollama_models()
+            if not models:
+                console.print("[yellow]No local Ollama models found or Ollama is unreachable.[/yellow]")
+            else:
+                table = Table(title="🤖 Available Local Models", box=box.ROUNDED, border_style="bright_blue")
+                table.add_column("Model Name", style="bold cyan")
+                table.add_column("Parameters", justify="center", style="magenta")
+                table.add_column("Size", justify="right")
+                table.add_column("Status", justify="center")
+                for m in models:
+                    is_active = m["name"] == assistant.model
+                    status = "[bold green]Active[/bold green]" if is_active else "[dim]Available[/dim]"
+                    table.add_row(m["name"], m.get("parameter_size") or "-", m.get("size") or "-", status)
+                console.print(table)
+            continue
+        if cmd.startswith(":model"):
+            parts = user_input.split(maxsplit=1)
+            if len(parts) == 1:
+                provider_name = getattr(assistant.provider, "__class__", type(assistant.provider)).__name__
+                console.print(f"Current model: [bold cyan]{assistant.model}[/bold cyan] (Provider: [green]{provider_name}[/green])")
+            else:
+                new_model = parts[1].strip()
+                try:
+                    assistant.set_model(new_model)
+                    console.print(f"[bold green]Switched model to:[/bold green] [bold cyan]{new_model}[/bold cyan]")
+                except Exception as err:
+                    console.print(f"[red]Failed to switch model:[/red] {err}")
             continue
         if cmd.startswith(":mode"):
             parts = user_input.split(maxsplit=1)
@@ -1091,7 +1136,9 @@ def main():
     parser.add_argument("--knowledge", default="knowledge", help="Path to knowledge directory")
     parser.add_argument("--mode", default="beginner", choices=["elder", "beginner", "advanced", "code"], help="User mode")
     parser.add_argument("--provider", default="ollama", choices=["offline", "ollama", "openai", "openai_compatible", "groq", "deepseek"], help="Answer provider")
-    parser.add_argument("--ollama-model", default=DEFAULT_MODEL, help="Model name for provider")
+    parser.add_argument("-m", "--model", "--ollama-model", dest="model", default=None, help="Model name for provider (e.g. qwen3.5:0.8b, llama3.2:3b, mistral:7b)")
+    parser.add_argument("--list-models", "--models", action="store_true", help="List installed local Ollama models and exit")
+    parser.add_argument("--set-model", metavar="MODEL_NAME", help="Save the default model name permanently to ~/.config/aie/config.json")
     parser.add_argument("--api-key", help="API key for cloud/OpenAI-compatible provider")
     parser.add_argument("--api-base-url", help="Base URL for OpenAI-compatible provider")
     parser.add_argument("--rag-knowledge", action="append", default=[], metavar="DIR", help="Additional local documentation directory")
@@ -1138,6 +1185,57 @@ def main():
         except ValueError as err:
             console.print(Panel(str(err), border_style="red"))
             return 1
+
+    if args.set_model:
+        from aie.config import set_configured_model
+        try:
+            set_configured_model(args.set_model)
+            console.print(Panel(
+                f"Default model successfully set to: [bold cyan]{args.set_model}[/bold cyan]\n"
+                f"[dim]Saved to ~/.config/aie/config.json[/dim]",
+                title="⚙️ Configuration Updated",
+                border_style="green",
+            ))
+            return 0
+        except ValueError as err:
+            console.print(Panel(str(err), border_style="red"))
+            return 1
+
+    if args.list_models:
+        from aie.config import get_configured_model
+        from aie.providers import list_ollama_models
+        configured = get_configured_model() or DEFAULT_MODEL
+        models = list_ollama_models()
+        if not models:
+            console.print(Panel(
+                "No local Ollama models found or Ollama daemon is unreachable.\n\n"
+                "• Start Ollama: [green]systemctl start ollama[/green] or [green]ollama serve[/green]\n"
+                "• Pull a model: [green]ollama pull qwen3.5:0.8b[/green] or [green]ollama pull llama3.2:3b[/green]",
+                title="🤖 Models",
+                border_style="yellow",
+            ))
+            return 0
+        table = Table(title="🤖 Installed Local Models (Ollama)", box=box.ROUNDED, border_style="bright_blue")
+        table.add_column("Model Name", style="bold cyan")
+        table.add_column("Parameters", justify="center", style="magenta")
+        table.add_column("Quantization", justify="center", style="dim")
+        table.add_column("Disk Size", justify="right")
+        table.add_column("Status", justify="center")
+        for m in models:
+            name = m["name"]
+            is_active = (name == configured) or (name.split(":")[0] == configured.split(":")[0] and ":" not in configured)
+            status = "[bold green]Active (Default)[/bold green]" if is_active else "[dim]Available[/dim]"
+            table.add_row(
+                name,
+                m.get("parameter_size") or "-",
+                m.get("quantization_level") or "-",
+                m.get("size") or "-",
+                status,
+            )
+        console.print(table)
+        console.print("[dim]Switch model for one command: [green]aie -m <name> <query>[/green][/dim]")
+        console.print("[dim]Set default model: [green]aie --set-model <name>[/green][/dim]\n")
+        return 0
 
     query_text = args.ask or (" ".join(args.query).strip() if args.query else None)
 
@@ -1196,9 +1294,11 @@ def main():
         system_knowledge = Path("/etc/aie/knowledge")
         if system_knowledge.is_dir():
             rag_dirs.append(system_knowledge)
+        from aie.config import get_configured_model
+        effective_model = args.model or get_configured_model() or DEFAULT_MODEL
         provider = build_provider(
             name=args.provider,
-            model=args.ollama_model,
+            model=effective_model,
             base_url=args.api_base_url,
             api_key=args.api_key,
         )
@@ -1261,8 +1361,38 @@ def main():
             user_input = Prompt.ask("\n[bold green]You[/]")
             if not user_input.strip():
                 continue
+            cleaned_input = user_input.strip()
+            if cleaned_input in {":models", "/models", "models"}:
+                from aie.providers import list_ollama_models
+                models = list_ollama_models()
+                if not models:
+                    console.print("[yellow]No local Ollama models found or Ollama is unreachable.[/yellow]")
+                else:
+                    table = Table(title="🤖 Available Local Models", box=box.ROUNDED, border_style="bright_blue")
+                    table.add_column("Model Name", style="bold cyan")
+                    table.add_column("Parameters", justify="center", style="magenta")
+                    table.add_column("Size", justify="right")
+                    table.add_column("Status", justify="center")
+                    for m in models:
+                        is_active = m["name"] == assistant.model
+                        status = "[bold green]Active[/bold green]" if is_active else "[dim]Available[/dim]"
+                        table.add_row(m["name"], m.get("parameter_size") or "-", m.get("size") or "-", status)
+                    console.print(table)
+                continue
+            if cleaned_input.startswith(":model"):
+                parts = cleaned_input.split(maxsplit=1)
+                if len(parts) == 1:
+                    console.print(f"Current model: [bold cyan]{assistant.model}[/bold cyan]")
+                else:
+                    new_model = parts[1].strip()
+                    try:
+                        assistant.set_model(new_model)
+                        console.print(f"[bold green]Switched model to:[/bold green] [bold cyan]{new_model}[/bold cyan]")
+                    except Exception as err:
+                        console.print(f"[red]Failed to switch model:[/red] {err}")
+                continue
             try:
-                if not assistant.process(user_input.strip(), session=active_session):
+                if not assistant.process(cleaned_input, session=active_session):
                     break
             except Exception as error:
                 logger.exception("Assistant request failed")

@@ -377,3 +377,31 @@ def build_provider(
         )
     raise ValueError(f"Unsupported answer provider: {name}")
 
+
+def list_ollama_models(host: str | None = None, timeout: float = 3.0) -> list[dict[str, Any]]:
+    """List installed models from local Ollama daemon via /api/tags."""
+    target_host = (host or os.getenv("OLLAMA_HOST") or DEFAULT_HOST).rstrip("/")
+    url = f"{target_host}/api/tags"
+    req = urllib.request.Request(url, headers={"User-Agent": "aie-assistant"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            models = data.get("models", [])
+            result = []
+            for m in models:
+                details = m.get("details", {})
+                size_bytes = m.get("size", 0)
+                size_gb = f"{size_bytes / (1024**3):.1f} GB" if size_bytes else "Unknown"
+                result.append({
+                    "name": m.get("name", ""),
+                    "size": size_gb,
+                    "parameter_size": details.get("parameter_size", ""),
+                    "quantization_level": details.get("quantization_level", ""),
+                    "family": details.get("family", ""),
+                    "modified_at": m.get("modified_at", ""),
+                })
+            return result
+    except Exception:
+        return []
+
+

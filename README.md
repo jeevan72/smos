@@ -299,6 +299,26 @@ $ aie --profile "chmod 755 test.sh"
 ╰──────────────────────┴──────────╯
 ```
 
+### 7. Dynamic Model Selection & Configuration
+Easily list, switch, and persist your preferred local AI models:
+```bash
+# List all locally installed Ollama models and view active model
+aie --list-models
+
+# Use a specific model for a single query
+aie -m llama3.2:3b "explain linux network namespaces"
+aie --model mistral:7b "how do cgroups work?"
+
+# Permanently set your default model (persisted in ~/.config/aie/config.json)
+aie --set-model llama3.2:3b
+
+# Dynamically inspect and change models inside the interactive REPL:
+$ aie --repl
+AIE REPL > :models                 # View available models table
+AIE REPL > :model                  # Display current active model
+AIE REPL > :model deepseek-r1:1.5b # Switch model on the fly
+```
+
 ---
 
 ## 🔒 Security Invariants & Trust Boundary
