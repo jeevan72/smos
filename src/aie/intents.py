@@ -28,7 +28,7 @@ def classify_request(text: str) -> RequestKind:
     words = re.findall(r"[a-z0-9]+", text.casefold())
     if words and words[0] == "sudo":
         words = words[1:]
-    if words[:1] == ["apt"]:
+    if words[:1] in (["apt"], ["nala"]):
         words = words[1:]
     return RequestKind.PACKAGE_REQUEST if any(word in PACKAGE_VERBS for word in words) else RequestKind.NEEDS_MODEL
 

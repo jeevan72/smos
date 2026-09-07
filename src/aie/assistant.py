@@ -11,6 +11,7 @@ import json
 import logging
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -25,7 +26,7 @@ from .providers import AnswerProvider, DEFAULT_MODEL, ExtractiveProvider, build_
 from .rag import LocalRag, RagChunk, RagRouter
 from .session import Session, SessionManager
 from .system_context import SystemContextCollector, SystemFact
-from .safety import SafetyLevel, confirm, evaluate_argv
+from .safety import DESTRUCTIVE_COMMANDS, SafetyLevel, confirm, evaluate_argv
 
 try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -184,16 +185,33 @@ def package_plan(text: str) -> PackagePlan | None:
     if normalized in {"update", "upgrade", "update and upgrade"}:
         manager = "nala" if shutil.which("nala") else "apt"
         return PackagePlan("update and upgrade", "the system", (("sudo", manager, "update"), ("sudo", manager, "upgrade")))
-    match = re.fullmatch(r"\s*(?:sudo\s+)?(?:apt\s+)?(install|remove|uninstall|purge)\s+([A-Za-z0-9][A-Za-z0-9+._:-]*)\s*", text, re.IGNORECASE)
+
+    # Allow update/upgrade with sudo, apt, and nala prefixes
+    update_match = re.fullmatch(r"\s*(?:sudo\s+)?(?:apt|nala)\s+(update|upgrade)\s*", text, re.IGNORECASE)
+    if update_match:
+        action = update_match.group(1).lower()
+        manager = "nala" if shutil.which("nala") else "apt"
+        if action == "update":
+            return PackagePlan("update", "package lists", (("sudo", manager, "update"),))
+        return PackagePlan("upgrade", "installed packages", (("sudo", manager, "upgrade"),))
+
+    match = re.fullmatch(r"\s*(?:sudo\s+)?(?:apt\s+|nala\s+)?(install|remove|uninstall|purge)\s+([A-Za-z0-9][A-Za-z0-9+._:-]*)\s*", text, re.IGNORECASE)
     if not match:
         return None
     requested_action, package = match.groups()
     action = {"install": "install", "remove": "remove", "uninstall": "remove", "purge": "purge"}[requested_action.casefold()]
+
+    # Resolve common package aliases
+    package_aliases = {
+        "chrome": "google-chrome-stable",
+    }
+    resolved_package = package_aliases.get(package.casefold(), package)
+
     # Nala is preferred when it already exists. Installing Nala itself must
     # bootstrap through apt; trying to invoke an uninstalled package manager
     # would fail before the confirmation gate can do useful work.
-    manager = "nala" if package != "nala" and shutil.which("nala") else "apt"
-    return PackagePlan(action, package, (("sudo", manager, action, package),))
+    manager = "nala" if resolved_package != "nala" and shutil.which("nala") else "apt"
+    return PackagePlan(action, resolved_package, (("sudo", manager, action, resolved_package),))
 
 
 def levenshtein(a: str, b: str) -> int:
@@ -984,14 +1002,19 @@ def install_shell_integration() -> int:
     integration_code = (
         f"{marker_start}\n"
         "_aie_bash_shortcut() {\n"
-        "    if [[ -n \"$READLINE_LINE\" ]]; then\n"
+        "    local query=\"$READLINE_LINE\"\n"
+        "    if [[ -n \"$query\" ]]; then\n"
         "        echo \"\"\n"
-        "        aie --ask \"$READLINE_LINE\"\n"
+        "        aie --ask \"$query\"\n"
         "        READLINE_LINE=\"\"\n"
         "        READLINE_POINT=0\n"
+        "    else\n"
+        "        echo \"\"\n"
+        "        aie\n"
         "    fi\n"
         "}\n"
         "bind -x '\"\\ei\": _aie_bash_shortcut' 2>/dev/null || true # Alt+i\n"
+        "bind -x '\"\\eI\": _aie_bash_shortcut' 2>/dev/null || true # Alt+Shift+i\n"
         f"{marker_end}\n"
     )
     content = bashrc.read_text("utf-8") if bashrc.exists() else ""
@@ -1037,12 +1060,145 @@ def uninstall_shell_integration() -> int:
     return 0
 
 
+def setup_readline_history(history_filename: str = "history") -> Path | None:
+    """Enable GNU readline line editing, persistent history, and arrow key navigation."""
+    try:
+        import atexit
+        import readline
+    except ImportError:
+        return None
+
+    try:
+        # Standard and application cursor key mappings for history navigation
+        readline.parse_and_bind(r'"\e[A": previous-history')
+        readline.parse_and_bind(r'"\e[B": next-history')
+        readline.parse_and_bind(r'"\eOA": previous-history')
+        readline.parse_and_bind(r'"\eOB": next-history')
+        readline.parse_and_bind(r'"\ei": "topics\n"')
+        readline.parse_and_bind(r'"\eI": "topics\n"')
+    except Exception:
+        pass
+
+    try:
+        history_dir = Path.home() / ".config" / "aie"
+        history_dir.mkdir(parents=True, exist_ok=True)
+        history_file = history_dir / history_filename
+        if history_file.is_file():
+            try:
+                readline.read_history_file(str(history_file))
+            except Exception:
+                pass
+        readline.set_history_length(1000)
+
+        def save_history() -> None:
+            try:
+                readline.write_history_file(str(history_file))
+            except Exception:
+                pass
+
+        atexit.register(save_history)
+        return history_file
+    except Exception:
+        return None
+
+
+def is_shell_command(text: str) -> bool:
+    """Return True if text is a shell command rather than an AI inquiry."""
+    text = text.strip()
+    if not text:
+        return False
+    # Explicit AI queries or commands
+    if text.startswith(("?", "aie ", "ask ", "explain ", ":")):
+        return False
+    if text.endswith("?"):
+        return False
+    lower = text.lower()
+    question_starters = (
+        "how to", "how do i", "how can i", "what is", "what are",
+        "why is", "why does", "why did", "where is", "when should",
+        "can you", "tell me", "show me", "explain"
+    )
+    if any(lower.startswith(q) for q in question_starters):
+        return False
+
+    # Package plans are handled by the assistant's package planner
+    if package_plan(text) is not None:
+        return False
+
+    # Control commands
+    if lower in {"topics", "commands", "help"}:
+        return False
+
+    try:
+        tokens = shlex.split(text)
+    except ValueError:
+        tokens = text.split()
+
+    if not tokens:
+        return False
+
+    first = tokens[0]
+    # Check if first token is a valid system executable
+    if shutil.which(first):
+        return True
+    # Check if pipeline or redirect starts with valid executable
+    if any(c in text for c in ("|", ">", "<", "&&", ";")):
+        sub_first = text.split()[0]
+        if shutil.which(sub_first):
+            return True
+
+    return False
+
+
+def handle_shell_command(cmd_str: str) -> int:
+    """Execute a validated shell command directly in the user terminal."""
+    try:
+        tokens = shlex.split(cmd_str)
+    except ValueError:
+        tokens = cmd_str.split()
+
+    if tokens:
+        first = tokens[0]
+        if first in DESTRUCTIVE_COMMANDS or any(t.startswith("mkfs") for t in tokens):
+            console.print(Panel(
+                f"[bold yellow]⚠️ Safety Warning:[/bold yellow] This command can remove data or modify filesystems.\n"
+                f"Command: [bold cyan]{cmd_str}[/bold cyan]",
+                border_style="yellow",
+            ))
+            ans = Prompt.ask("Do you really want to run this? [y/N]", default="n")
+            if ans.casefold() not in {"y", "yes"}:
+                console.print("[yellow]Cancelled.[/yellow]")
+                return 130
+
+    try:
+        res = subprocess.run(cmd_str, shell=True)
+        return res.returncode
+    except Exception as err:
+        console.print(f"[red]Error: {err}[/red]")
+        return 1
+
+
+def handle_cd(arg: str) -> None:
+    """Built-in directory change for interactive sessions."""
+    target = arg.strip()
+    if not target or target == "~":
+        dest = Path.home()
+    elif target == "-":
+        dest = Path(os.environ.get("OLDPWD", str(Path.home())))
+    else:
+        dest = Path(target).expanduser()
+    try:
+        old = os.getcwd()
+        os.chdir(dest)
+        os.environ["OLDPWD"] = old
+        os.environ["PWD"] = os.getcwd()
+    except Exception as err:
+        console.print(f"[red]cd: {err}[/red]")
+
+
 def run_repl(assistant: SimpleModeAssistant, session: Session) -> int:
     """Run an interactive multi-turn REPL with session context and readline navigation."""
-    try:
-        import readline  # Enable arrow key navigation & line editing
-    except ImportError:
-        pass
+    hist_file = setup_readline_history("history")
 
     console.print(Panel(
         f"[bold cyan]AIE Interactive REPL[/bold cyan] (Session: [bold green]{session.session_id}[/bold green])\n"
@@ -1060,7 +1216,8 @@ def run_repl(assistant: SimpleModeAssistant, session: Session) -> int:
 
     while True:
         try:
-            prompt_str = f"aie ({assistant.mode})> "
+            cwd_display = str(Path.cwd()).replace(str(Path.home()), "~")
+            prompt_str = f"aie ({assistant.mode}):{cwd_display}> "
             user_input = input(prompt_str).strip()
         except (EOFError, KeyboardInterrupt):
             console.print("\n[yellow]Session ended. Goodbye![/yellow]")
@@ -1069,10 +1226,30 @@ def run_repl(assistant: SimpleModeAssistant, session: Session) -> int:
         if not user_input:
             continue
 
+        if hist_file:
+            try:
+                import readline
+                readline.write_history_file(str(hist_file))
+            except Exception:
+                pass
+
         cmd = user_input.casefold()
         if cmd in {":exit", ":quit", ":q", "exit", "quit"}:
             console.print("[yellow]Goodbye![/yellow]")
             break
+        if cmd == "clear":
+            os.system("clear")
+            continue
+        if cmd == "pwd" or cmd.startswith("pwd "):
+            console.print(os.getcwd())
+            continue
+        if cmd == "cd" or cmd.startswith("cd "):
+            parts = user_input.split(maxsplit=1)
+            handle_cd(parts[1] if len(parts) > 1 else "~")
+            continue
+        if is_shell_command(user_input):
+            handle_shell_command(user_input)
+            continue
         if cmd == ":help":
             console.print(Panel(
                 ":help              - Show this help message\n"
@@ -1458,15 +1635,48 @@ def main():
         except (KeyboardInterrupt, EOFError):
             pass
 
+    class TerminalPrompt(Prompt):
+        prompt_suffix = " "
+
+    hist_file = setup_readline_history("history")
     console.rule("[bold bright_blue]SimpleMode OS — Terminal Assistant[/]")
     console.print(_safe_text(f"Mode: {effective_mode} | Type topics for help | quit to exit"))
     assistant.greet()
     while True:
         try:
-            user_input = Prompt.ask("\n[bold green]You[/]")
+            cwd_display = str(Path.cwd()).replace(str(Path.home()), "~")
+            user_input = TerminalPrompt.ask(f"\n[bold green]aie[/bold green]:[bold blue]{cwd_display}[/bold blue]$")
             if not user_input.strip():
                 continue
             cleaned_input = user_input.strip()
+            if hist_file:
+                try:
+                    import readline
+                    readline.write_history_file(str(hist_file))
+                except Exception:
+                    pass
+
+            # 1. Exit / Quit
+            if cleaned_input.lower() in {"quit", "exit", ":q", ":exit", "bye"}:
+                console.print(Panel("Goodbye! 👋", border_style="bright_blue"))
+                break
+
+            # 2. Builtin shell commands
+            if cleaned_input.lower() == "clear":
+                os.system("clear")
+                continue
+            if cleaned_input == "pwd" or cleaned_input.startswith("pwd "):
+                console.print(os.getcwd())
+                continue
+            if cleaned_input == "cd" or cleaned_input.startswith("cd "):
+                parts = cleaned_input.split(maxsplit=1)
+                handle_cd(parts[1] if len(parts) > 1 else "~")
+                continue
+
+            # 3. Strip 'aie ' prefix if user typed 'aie ...' inside aie
+            if cleaned_input.startswith("aie "):
+                cleaned_input = cleaned_input[4:].strip()
+
             if cleaned_input in {":models", "/models", "models"}:
                 from aie.providers import list_ollama_models
                 models = list_ollama_models()
@@ -1496,8 +1706,21 @@ def main():
                     except Exception as err:
                         console.print(f"[red]Failed to switch model:[/red] {err}")
                 continue
+
+            # 4. Check if this is a standard shell command execution
+            if is_shell_command(cleaned_input):
+                handle_shell_command(cleaned_input)
+                continue
+
+            # 5. Otherwise process with AI Assistant
             try:
-                if not assistant.process(cleaned_input, session=active_session):
+                ai_query = cleaned_input
+                if ai_query.startswith("?"):
+                    ai_query = ai_query[1:].strip()
+                elif ai_query.startswith(("ask ", "explain ")):
+                    ai_query = ai_query.split(maxsplit=1)[1].strip()
+
+                if not assistant.process(ai_query, session=active_session):
                     break
             except Exception as error:
                 logger.exception("Assistant request failed")
