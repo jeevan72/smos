@@ -1,0 +1,14 @@
+# Bash completion for AIE's documented flags. Never invokes the model.
+_aie_complete() {
+    local current="${COMP_WORDS[COMP_CWORD]}" previous="${COMP_WORDS[COMP_CWORD-1]}"
+    COMPREPLY=()
+    case "$previous" in
+        --provider) mapfile -t COMPREPLY < <(compgen -W 'offline ollama openai openai_compatible groq deepseek' -- "$current"); return ;;
+        --mode) mapfile -t COMPREPLY < <(compgen -W 'elder beginner advanced code' -- "$current"); return ;;
+        --knowledge|--rag-knowledge) mapfile -t COMPREPLY < <(compgen -d -- "$current"); return ;;
+        --knowledge-db|--add-data|--import-data) mapfile -t COMPREPLY < <(compgen -f -- "$current"); return ;;
+    esac
+    [[ "$current" == -* ]] || return 0
+    mapfile -t COMPREPLY < <(compgen -W '--help --version --setup --install-integration --uninstall-integration --code --chat --repl --list-chats --delete-chat --knowledge --mode --provider --model --list-models --set-model --api-key --api-base-url --rag-knowledge --add-data --index-mandb --knowledge-stats --optimize-db --download-knowledge --knowledge-db --no-knowledge-db --ask --no-stream --profile --debug' -- "$current")
+}
+complete -F _aie_complete aie

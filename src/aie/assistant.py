@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import logging
 import os
 import re
 import shlex
@@ -18,42 +17,91 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 import time
-from typing import Any, Callable, Iterable, Iterator, Sequence
+from typing import TYPE_CHECKING, Any, Callable, Iterable, Iterator, Sequence
 
-from .intents import DEFAULT_CLASSIFIER, RequestKind, classify_request
-from .knowledge_db import get_knowledge_db_path, search_knowledge_db
-from .providers import AnswerProvider, DEFAULT_MODEL, ExtractiveProvider, build_provider
-from .rag import LocalRag, RagChunk, RagRouter
-from .session import Session, SessionManager
-from .system_context import SystemContextCollector, SystemFact
-from .safety import DESTRUCTIVE_COMMANDS, SafetyLevel, confirm, evaluate_argv
-
-try:
-    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
-except (AttributeError, ValueError):
-    pass
-
-try:
+if TYPE_CHECKING:
     from rich import box
-    from rich.console import Console, Group
-    from rich.markdown import Markdown
+    from rich.console import Console
+    from rich.panel import Panel
     from rich.prompt import Prompt
     from rich.table import Table
     from rich.text import Text
-    from rich.panel import Panel
-except ImportError:
-    print("Error: 'rich' library not installed. Run: pip install rich")
-    raise SystemExit(1)
-
-try:
     from rapidfuzz import fuzz, process as rf_process
-except ImportError:
-    fuzz = None
-    rf_process = None
+    from .providers import AnswerProvider, DEFAULT_MODEL, ExtractiveProvider, build_provider
+    from .rag import LocalRag, RagChunk, RagRouter
+    from .session import Session, SessionManager
+    from .system_context import SystemContextCollector, SystemFact
 
-console = Console()
-logger = logging.getLogger(__name__)
+console: Console
+
+from .intents import DEFAULT_CLASSIFIER, RequestKind, _is_question, classify_request
+from .safety import DESTRUCTIVE_COMMANDS, SafetyLevel, confirm, evaluate_argv
+from .apps_data import (
+    COMMON_APPS, UNSUPPORTED_APPS, UNSUPPORTED_APP_ALIASES,
+    _normalise_app_name, _resolve_package_name, _lookup_unsupported_app,
+    _extract_package_target, _format_unsupported_app_message,
+    _format_package_not_found_message, _format_conversational_package_message,
+)
+
+_RUNTIME_EXPORTS = {
+    "box": ("rich", "box"), "Console": ("rich.console", "Console"),
+    "Prompt": ("rich.prompt", "Prompt"), "Table": ("rich.table", "Table"),
+    "Text": ("rich.text", "Text"), "Panel": ("rich.panel", "Panel"),
+    "AnswerProvider": ("aie.providers", "AnswerProvider"),
+    "DEFAULT_MODEL": ("aie.providers", "DEFAULT_MODEL"),
+    "ExtractiveProvider": ("aie.providers", "ExtractiveProvider"),
+    "build_provider": ("aie.providers", "build_provider"),
+    "LocalRag": ("aie.rag", "LocalRag"), "RagChunk": ("aie.rag", "RagChunk"),
+    "RagRouter": ("aie.rag", "RagRouter"),
+    "Session": ("aie.session", "Session"), "SessionManager": ("aie.session", "SessionManager"),
+    "SystemContextCollector": ("aie.system_context", "SystemContextCollector"),
+    "SystemFact": ("aie.system_context", "SystemFact"),
+    "SHELL_BUILTINS": ("aie.shell", "SHELL_BUILTINS"),
+    "logging": ("logging", None),
+}
+
+
+def __getattr__(name: str) -> Any:
+    """Keep historical imports available without loading runtime UI on CLI help."""
+    from importlib import import_module
+
+    if name == "box":
+        value = import_module("rich.box")
+    elif name == "console":
+        value = import_module("rich.console").Console()
+    elif name == "logger":
+        value = import_module("logging").getLogger(__name__)
+    elif name in _RUNTIME_EXPORTS:
+        module, attribute = _RUNTIME_EXPORTS[name]
+        value = getattr(import_module(module), attribute) if attribute else import_module(module)
+    elif name in {"fuzz", "rf_process"}:
+        try:
+            value = getattr(import_module("rapidfuzz"), "process" if name == "rf_process" else name)
+        except ImportError:
+            value = None
+    else:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    globals()[name] = value
+    return value
+
+
+def _load_runtime(*names: str) -> None:
+    # Do not overwrite dependencies replaced by callers (notably console).
+    for name in names or ("box", "Console", "Prompt", "Table", "Text", "Panel"):
+        if name not in globals():
+            __getattr__(name)
+    if "console" not in globals():
+        __getattr__("console")
+
+
+def get_knowledge_db_path() -> Path:
+    from .knowledge_db import get_knowledge_db_path as resolve
+    return resolve()
+
+
+def search_knowledge_db(query: str, db_path: Path | None = None, limit: int = 4):
+    from .knowledge_db import search_knowledge_db as search
+    return search(query, db_path=db_path, limit=limit)
 
 DICTIONARY = tuple(dict.fromkeys([
     "firefox", "chrome", "chromium", "thunderbird", "libreoffice", "gimp", "vlc",
@@ -179,6 +227,40 @@ class PackagePlan:
         return self.commands[0]
 
 
+def _apt_search_package(query: str) -> str | None:
+    """Search apt-cache for a package matching *query*.
+
+    Returns the first matching package name, or *None*.  Swallows all errors
+    so this is safe to call even when apt-cache is unavailable.
+    """
+    if not shutil.which("apt-cache"):
+        return None
+    try:
+        # Exact match first
+        res = subprocess.run(
+            ["apt-cache", "search", f"^{query}$"],
+            capture_output=True, text=True, timeout=10,
+        )
+        if res.returncode == 0 and res.stdout.strip():
+            return res.stdout.strip().splitlines()[0].partition(" - ")[0].strip()
+        # Broad match
+        res = subprocess.run(
+            ["apt-cache", "search", query],
+            capture_output=True, text=True, timeout=10,
+        )
+        if res.returncode == 0 and res.stdout.strip():
+            return res.stdout.strip().splitlines()[0].partition(" - ")[0].strip()
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return None
+
+
+def _build_package_plan(action: str, package: str) -> PackagePlan:
+    """Construct a PackagePlan for a resolved *package* and *action*."""
+    manager = "nala" if package != "nala" and shutil.which("nala") else "apt"
+    return PackagePlan(action, package, (("sudo", manager, action, package),))
+
+
 def package_plan(text: str) -> PackagePlan | None:
     """Recognise a single safe-to-tokenise package request without using the LLM."""
     normalized = text.strip().casefold()
@@ -195,23 +277,32 @@ def package_plan(text: str) -> PackagePlan | None:
             return PackagePlan("update", "package lists", (("sudo", manager, "update"),))
         return PackagePlan("upgrade", "installed packages", (("sudo", manager, "upgrade"),))
 
+    # ---- Single-word package name (e.g. "install cmake") ----
     match = re.fullmatch(r"\s*(?:sudo\s+)?(?:apt\s+|nala\s+)?(install|remove|uninstall|purge)\s+([A-Za-z0-9][A-Za-z0-9+._:-]*)\s*", text, re.IGNORECASE)
-    if not match:
-        return None
-    requested_action, package = match.groups()
-    action = {"install": "install", "remove": "remove", "uninstall": "remove", "purge": "purge"}[requested_action.casefold()]
+    if match:
+        requested_action, package = match.groups()
+        if _lookup_unsupported_app(package):
+            return None
+        action = {"install": "install", "remove": "remove", "uninstall": "remove", "purge": "purge"}[requested_action.casefold()]
+        resolved_package = _resolve_package_name(package) or package
+        return _build_package_plan(action, resolved_package)
 
-    # Resolve common package aliases
-    package_aliases = {
-        "chrome": "google-chrome-stable",
-    }
-    resolved_package = package_aliases.get(package.casefold(), package)
+    # ---- Multi-word package name (e.g. "install libre office") ----
+    multi_match = re.fullmatch(
+        r"\s*(?:sudo\s+)?(?:apt\s+|nala\s+)?(install|remove|uninstall|purge)\s+(.+?)\s*",
+        text, re.IGNORECASE,
+    )
+    if multi_match:
+        requested_action, raw_name = multi_match.groups()
+        if _lookup_unsupported_app(raw_name):
+            return None
+        # Only accept multi-word names we can positively resolve — don't guess.
+        resolved = _resolve_package_name(raw_name)
+        if resolved:
+            action = {"install": "install", "remove": "remove", "uninstall": "remove", "purge": "purge"}[requested_action.casefold()]
+            return _build_package_plan(action, resolved)
 
-    # Nala is preferred when it already exists. Installing Nala itself must
-    # bootstrap through apt; trying to invoke an uninstalled package manager
-    # would fail before the confirmation gate can do useful work.
-    manager = "nala" if resolved_package != "nala" and shutil.which("nala") else "apt"
-    return PackagePlan(action, resolved_package, (("sudo", manager, action, resolved_package),))
+    return None
 
 
 def levenshtein(a: str, b: str) -> int:
@@ -259,6 +350,9 @@ def correction_candidate(word: str) -> Correction | None:
 
     max_distance = 1 if len(lower) <= 5 else 2
     best: tuple[str, float] | None = None
+    if "rf_process" not in globals():
+        __getattr__("rf_process")
+        __getattr__("fuzz")
     if rf_process is not None and fuzz is not None:
         result = rf_process.extractOne(lower, DICTIONARY, scorer=fuzz.ratio)
         if result:
@@ -345,9 +439,9 @@ def parse_control_command(text: str) -> str | None:
 
 def detect_intent(text: str) -> str:
     normalized = normalize_text(text)
-    if re.match(r"^(hi|hello|hey|good morning|good evening)\b", normalized):
+    if re.fullmatch(r"(?:hi|hello|hey|hiya|howdy|greetings|good morning|good afternoon|good evening)(?:\s+(?:there|aie|assistant))?", normalized):
         return "greeting"
-    if re.match(r"^(thanks|thank you|thx|ty|cheers)\b", normalized):
+    if re.fullmatch(r"(?:thanks|thank you|thx|ty|cheers)(?:\s+(?:aie|assistant|a lot|very much))?", normalized):
         return "thanks"
     tokens = set(tokenize(text))
     # Keep these user-visible, high-certainty routes explicit. The TF-IDF model
@@ -493,6 +587,45 @@ def _call_provider_stream(
     return provider.stream_answer(query, context, mode)
 
 
+def _is_creation_or_code_request(query: str) -> bool:
+    """Return True if *query* asks to write, build, generate, or code programs/scripts/web pages."""
+    lowered = query.casefold().strip()
+    if re.search(
+        r"\b(make|build|create|write|generate|design|develop|code)\s+(a|an|the|me|us|some|my)\b",
+        lowered,
+    ):
+        return True
+    tech_keywords = {
+        "html", "css", "javascript", "js", "python", "script", "scripting",
+        "bash script", "shell script", "c++", "cpp", "java", "rust", "golang",
+        "php", "ruby", "sql", "react", "vue", "dockerfile", "web page", "webpage", "website",
+    }
+    has_tech = any(re.search(rf"\b{re.escape(tech)}\b", lowered) for tech in tech_keywords)
+    if has_tech:
+        action_words = {"make", "write", "create", "build", "generate", "code", "how", "example", "sample", "template"}
+        words = set(re.findall(r"[a-z0-9]+", lowered))
+        if words & action_words:
+            return True
+    return False
+
+
+def _is_kb_result_relevant(query: str, title: str) -> bool:
+    """Check if a knowledge db result is relevant to the query based on title/command matching."""
+    clean_title = re.sub(r"\s*\([0-9a-zA-Z]+\)$", "", title).strip().casefold()
+    title_words = set(re.findall(r"[a-z0-9_.-]+", clean_title))
+    query_words = {
+        w.casefold() for w in re.findall(r"[a-z0-9_.-]+", query)
+        if len(w) > 1 and w.casefold() not in STOP_WORDS
+    }
+    if query_words & title_words:
+        return True
+    for qw in query_words:
+        if len(qw) >= 3 and (qw in clean_title or any(qw in tw for tw in title_words)):
+            return True
+    return False
+
+
+
 class SimpleModeAssistant:
     def __init__(
         self,
@@ -507,7 +640,11 @@ class SimpleModeAssistant:
         enable_profiling: bool = False,
         stream: bool = True,
         knowledge_db_path: Path | str | None = None,
+        use_knowledge_db: bool = True,
+        extended_knowledge_db_path: Path | str | None = None,
     ):
+        _load_runtime()
+        _load_runtime("RagRouter")
         self.knowledge_dir = knowledge_dir
         self.mode = mode
         self.enable_profiling = enable_profiling
@@ -524,7 +661,12 @@ class SimpleModeAssistant:
         self.action_confirm_fn = action_confirm_fn or confirm
         self.action_runner = action_runner or self._run_action
         env_db = os.getenv("AIE_KNOWLEDGE_DB")
-        if knowledge_db_path is not None:
+        self.extended_knowledge_db_path = (
+            Path(extended_knowledge_db_path) if use_knowledge_db and extended_knowledge_db_path else None
+        )
+        if not use_knowledge_db:
+            self.knowledge_db_path = None
+        elif knowledge_db_path is not None:
             self.knowledge_db_path: Path | None = Path(knowledge_db_path)
         elif env_db:
             self.knowledge_db_path = Path(env_db).expanduser().resolve()
@@ -544,6 +686,7 @@ class SimpleModeAssistant:
     @property
     def rag(self) -> LocalRag:
         if self._rag is None:
+            _load_runtime("LocalRag")
             self._rag = LocalRag(self.knowledge_roots)
         return self._rag
 
@@ -554,6 +697,7 @@ class SimpleModeAssistant:
     @property
     def system_context(self) -> SystemContextCollector:
         if self._system_context is None:
+            _load_runtime("SystemContextCollector")
             self._system_context = SystemContextCollector()
         return self._system_context
 
@@ -564,6 +708,7 @@ class SimpleModeAssistant:
     @property
     def provider(self) -> AnswerProvider:
         if self._provider is None:
+            _load_runtime("build_provider")
             self._provider = build_provider()
         return self._provider
 
@@ -576,13 +721,17 @@ class SimpleModeAssistant:
         return getattr(self.provider, "model", "unknown")
 
     def set_model(self, model_name: str) -> None:
+        _load_runtime("ExtractiveProvider", "build_provider")
         cleaned = model_name.strip()
         if not cleaned:
             raise ValueError("Model name cannot be empty.")
-        if hasattr(self.provider, "model"):
+        if isinstance(self.provider, ExtractiveProvider):
+            self.provider = build_provider(name="ollama", model=cleaned)
+        elif hasattr(self.provider, "model"):
             self.provider.model = cleaned
         else:
             raise AttributeError("Current provider does not support changing models.")
+
 
     @staticmethod
     def _run_action(argv: tuple[str, ...]) -> int:
@@ -597,10 +746,14 @@ class SimpleModeAssistant:
         console.print(Panel(greetings.get(self.mode, greetings["beginner"]), title="🤖 SimpleMode Assistant", border_style="bright_blue", box=box.ROUNDED))
         self._show_topics()
 
-    def _confirm_corrections(self, text: str, candidates: tuple[Correction, ...]) -> tuple[str, bool]:
+    def _confirm_corrections(
+        self, text: str, candidates: tuple[Correction, ...],
+        spans: tuple[tuple[int, int, Correction], ...] | None = None,
+    ) -> tuple[str, bool]:
         if not self._custom_confirm_fn and not sys.stdin.isatty():
             return text, False
-        spans = _correction_spans(text)
+        if spans is None:
+            spans = _correction_spans(text)
         if not spans:
             return text, False
         changes = ", ".join(f"{item.original} → {item.replacement}" for item in candidates)
@@ -650,8 +803,9 @@ class SimpleModeAssistant:
             self.history.append(turn)
             return True
 
-        candidates = correction_candidates(original)
-        query, corrected = self._confirm_corrections(original, candidates)
+        spans = _correction_spans(original)
+        candidates = tuple(candidate for _, _, candidate in spans)
+        query, corrected = self._confirm_corrections(original, candidates, spans)
         t_typo = time.perf_counter()
 
         intent = detect_intent(query)
@@ -665,7 +819,7 @@ class SimpleModeAssistant:
         })
 
         if intent == "greeting":
-            msg = "Hello! What can I help you with?"
+            msg = "Hello! Ask me a Linux question or describe what you need. Type /help for AIE controls."
             console.print(Panel(msg, title="🤖 Assistant", border_style="bright_blue"))
             turn["status"] = "greeting"
             self.history.append(turn)
@@ -704,9 +858,65 @@ class SimpleModeAssistant:
                 session.add_assistant_message(f"Executed package plan for {plan.package}: {plan.action}")
                 session.save()
             return True
-        if classify_request(query) is RequestKind.PACKAGE_REQUEST:
+        is_how_to = _is_question(query)
+        if not is_how_to and classify_request(query) is RequestKind.PACKAGE_REQUEST:
+            action, raw_name = _extract_package_target(query)
+
+            # 1. Unsupported applications on Linux (e.g. MS Word, Photoshop)
+            unsupported = _lookup_unsupported_app(raw_name)
+            if unsupported:
+                msg = _format_unsupported_app_message(unsupported)
+                console.print(Panel(
+                    _safe_text(msg),
+                    title="🤖 Assistant — unsupported application",
+                    border_style="yellow",
+                ))
+                turn.update({"status": "package_request_needs_clarification", "unsupported_app": unsupported["name"]})
+                self.history.append(turn)
+                return True
+
+            # 2. Check if raw_name resolves via COMMON_APPS or apt-cache
+            norm = _normalise_app_name(raw_name)
+            resolved = _resolve_package_name(raw_name)
+            if not resolved and norm:
+                for search_term in dict.fromkeys((norm, raw_name)):
+                    resolved = _apt_search_package(search_term)
+                    if resolved:
+                        break
+
+            # Direct commands that can be planned and confirmed directly
+            is_direct = query.strip().lower().startswith(
+                ("sudo ", "apt ", "nala ", "aie ", "install ", "remove ", "uninstall ", "purge ")
+            )
+
+            if resolved and is_direct:
+                plan = _build_package_plan(action, resolved)
+                self._process_package_plan(plan, turn)
+                t_plan = time.perf_counter()
+                profile = {
+                    "typo_ms": round((t_typo - t0) * 1000, 2),
+                    "intent_ms": round((t_intent - t_typo) * 1000, 2),
+                    "plan_execution_ms": round((t_plan - t_intent) * 1000, 2),
+                    "total_ms": round((t_plan - t0) * 1000, 2),
+                }
+                turn["profile"] = profile
+                if self.enable_profiling:
+                    self._show_profile(profile)
+                self.history.append(turn)
+                if session is not None:
+                    session.add_user_message(original)
+                    session.add_assistant_message(f"Resolved package for {raw_name}: {resolved}")
+                    session.save()
+                return True
+
+            # Conversational or unresolved package request
+            if resolved:
+                msg = _format_conversational_package_message(action, resolved, raw_name)
+            else:
+                msg = _format_package_not_found_message(raw_name, action)
+
             console.print(Panel(
-                _safe_text("For safety, package actions must use exactly one package name, for example:\n\naie install cmake\n\naie purge package-name\n\nNothing has run."),
+                _safe_text(msg),
                 title="🤖 Assistant — package request",
                 border_style="yellow",
             ))
@@ -714,13 +924,15 @@ class SimpleModeAssistant:
             self.history.append(turn)
             return True
 
+        _load_runtime("ExtractiveProvider", "RagChunk")
+        direct_model = (self.mode == "code" or _is_creation_or_code_request(query)) and not isinstance(self.provider, ExtractiveProvider)
         route = self.rag_router.route(query)
         t_route = time.perf_counter()
 
-        rag_chunks = self.rag.search(query) if route in {"rag", "system"} else ()
+        rag_chunks = self.rag.search(query) if not direct_model and route in {"rag", "system"} else ()
         t_rag = time.perf_counter()
 
-        facts = self.system_context.collect(query, intent) if route == "system" else ()
+        facts = self.system_context.collect(query, intent) if not direct_model and route == "system" else ()
         t_context = time.perf_counter()
 
         turn.update({"route": route, "rag_sources": [str(chunk.source) for chunk in rag_chunks], "system_context": [fact.name for fact in facts]})
@@ -728,7 +940,7 @@ class SimpleModeAssistant:
         history_seq = session.get_history() if session is not None else None
         answer_text = ""
 
-        if self.mode == "code" and not isinstance(self.provider, ExtractiveProvider):
+        if direct_model:
             answer_text = self._show_model_fallback(query, extra_context=extra_context, history=history_seq)
             turn.update({"status": "answer", "topic": "model", "confidence": "model"})
         elif rag_chunks:
@@ -737,11 +949,19 @@ class SimpleModeAssistant:
         else:
             result = self.pagetree.lookup_detailed(query, intent)
             if result is None or result.confidence == "low" or (not isinstance(self.provider, ExtractiveProvider) and result.confidence != "high"):
-                kb_results = (
-                    search_knowledge_db(query, db_path=self.knowledge_db_path, limit=3)
-                    if self.knowledge_db_path and self.knowledge_db_path.is_file()
-                    else []
-                )
+                raw_kb_results = []
+                for db_path in dict.fromkeys((self.knowledge_db_path, self.extended_knowledge_db_path)):
+                    if db_path and db_path.is_file():
+                        raw_kb_results.extend(search_knowledge_db(query, db_path=db_path, limit=3))
+                # Prefer host-specific guidance; scores from separate FTS indexes are not comparable.
+                seen = set()
+                kb_results = []
+                for result_row in raw_kb_results:
+                    key = (result_row["title"], result_row["content"])
+                    if key not in seen and _is_kb_result_relevant(query, result_row.get("title", "")):
+                        seen.add(key)
+                        kb_results.append(result_row)
+                kb_results = kb_results[:3]
                 if kb_results:
                     kb_chunks = tuple(
                         RagChunk(
@@ -766,7 +986,7 @@ class SimpleModeAssistant:
                         "confidence": "knowledge_db",
                         "rag_sources": [str(c.source) for c in kb_chunks],
                     })
-                elif result is not None and result.confidence == "low":
+                elif isinstance(self.provider, ExtractiveProvider) and result is not None and result.confidence == "low":
                     self._show_ambiguous(result)
                     turn.update({"status": "ambiguous", "topic": result.topic, "confidence": result.confidence})
                 elif isinstance(self.provider, ExtractiveProvider):
@@ -842,62 +1062,39 @@ class SimpleModeAssistant:
         title: str,
         history: Sequence[dict[str, Any]] | None = None,
     ) -> str:
-        if not self.stream or not console.is_terminal or isinstance(self.provider, ExtractiveProvider):
+        from .rendering import answer_panel, stream_answer
+        _load_runtime("ExtractiveProvider")
+
+        def render(answer: str):
+            return answer_panel(answer, header, title, self.mode)
+
+        if (not self.stream or not console.is_terminal or isinstance(self.provider, ExtractiveProvider)
+                or not callable(getattr(self.provider, "stream_answer", None))):
             try:
                 answer = _call_provider_answer(self.provider, query, context, self.mode, history=history)
             except RuntimeError as error:
                 answer = context + f"\n\n> Local model unavailable: {error}"
-            if self.mode == "code":
-                from rich.syntax import Syntax
-                clean = answer.strip()
-                if clean.startswith("```") and clean.endswith("```"):
-                    lines = clean.splitlines()
-                    lang = lines[0].lstrip("`").strip() or "bash"
-                    clean = "\n".join(lines[1:-1]).strip()
-                else:
-                    lang = "bash"
-                syntax = Syntax(clean, lang, theme="monokai", line_numbers=False)
-                console.print(Panel(syntax, title="💻 Code / Command", border_style="cyan", box=box.ROUNDED))
-                return answer
-            body = Group(Text.from_markup(header + "\n\n"), Markdown(answer))
-            console.print(Panel(body, title=title, border_style="bright_blue", box=box.ROUNDED))
+            console.print(render(answer))
             return answer
 
-        accumulated: list[str] = []
         try:
             with console.status("[bold cyan]Consulting AI model...[/bold cyan]", spinner="dots") as status:
-                token_iter = _call_provider_stream(self.provider, query, context, self.mode, history=history)
+                token_iter = iter(_call_provider_stream(self.provider, query, context, self.mode, history=history))
                 try:
                     first = next(token_iter)
-                    accumulated.append(first)
                 except StopIteration:
-                    pass
+                    first = None
                 status.stop()
 
-            if not accumulated:
+            if first is None:
                 answer = _call_provider_answer(self.provider, query, context, self.mode, history=history)
-                body = Group(Text.from_markup(header + "\n\n"), Markdown(answer))
-                console.print(Panel(body, title=title, border_style="bright_blue", box=box.ROUNDED))
+                console.print(render(answer))
                 return answer
 
-            from rich.live import Live
-
-            with Live(console=console, refresh_per_second=10, transient=False) as live:
-                def render():
-                    full_text = "".join(accumulated)
-                    body = Group(Text.from_markup(header + "\n\n"), Markdown(full_text))
-                    return Panel(body, title=title, border_style="bright_blue", box=box.ROUNDED)
-
-                live.update(render())
-                for token in token_iter:
-                    accumulated.append(token)
-                    live.update(render())
-
-            return "".join(accumulated)
+            return stream_answer(token_iter, first, console=console, render=render)
         except RuntimeError as error:
             answer = context + f"\n\n> AI model unavailable: {error}"
-            body = Group(Text.from_markup(header + "\n\n"), Markdown(answer))
-            console.print(Panel(body, title=title, border_style="bright_blue", box=box.ROUNDED))
+            console.print(render(answer))
             return answer
 
     def _show_result(
@@ -938,7 +1135,7 @@ class SimpleModeAssistant:
             context_parts.append(f"Piped terminal input:\n```\n{extra_context.strip()}\n```")
         context = "\n\n---\n\n".join(context_parts)
         ans = self._fetch_answer(query, context, "Retrieved local guidance:", title, history=history)
-        source_names = ", ".join(dict.fromkeys(str(chunk.source) for chunk in chunks))
+        source_names = ", ".join(dict.fromkeys(str(chunk.source).replace("\\", "/") for chunk in chunks))
         console.print(_safe_text(f"Sources: {source_names}"))
         return ans
 
@@ -995,363 +1192,68 @@ class SimpleModeAssistant:
 
 
 def install_shell_integration() -> int:
-    """Install bash hotkey integration (Alt+I) into ~/.bashrc."""
-    bashrc = Path.home() / ".bashrc"
-    marker_start = "# >>> AIE SHELL INTEGRATION >>>"
-    marker_end = "# <<< AIE SHELL INTEGRATION <<<"
-    integration_code = (
-        f"{marker_start}\n"
-        "_aie_bash_shortcut() {\n"
-        "    local query=\"$READLINE_LINE\"\n"
-        "    if [[ -n \"$query\" ]]; then\n"
-        "        echo \"\"\n"
-        "        aie --ask \"$query\"\n"
-        "        READLINE_LINE=\"\"\n"
-        "        READLINE_POINT=0\n"
-        "    else\n"
-        "        echo \"\"\n"
-        "        aie\n"
-        "    fi\n"
-        "}\n"
-        "bind -x '\"\\ei\": _aie_bash_shortcut' 2>/dev/null || true # Alt+i\n"
-        "bind -x '\"\\eI\": _aie_bash_shortcut' 2>/dev/null || true # Alt+Shift+i\n"
-        f"{marker_end}\n"
-    )
-    content = bashrc.read_text("utf-8") if bashrc.exists() else ""
-    if marker_start in content and marker_end in content:
-        start_idx = content.find(marker_start)
-        end_idx = content.find(marker_end) + len(marker_end)
-        content = content[:start_idx].rstrip() + "\n\n" + integration_code + content[end_idx:].lstrip()
-    else:
-        content = content.rstrip() + "\n\n" + integration_code
-    bashrc.write_text(content, "utf-8")
-    console.print(Panel(
-        f"✓ AIE shell integration installed to {bashrc}\n\n"
-        "Shortcut registered: [bold cyan]Alt+I[/bold cyan] (explains/runs current command line)\n"
-        "Reload your shell with: [dim]source ~/.bashrc[/dim]",
-        title="🤖 Shell Integration",
-        border_style="green",
-    ))
-    return 0
+    _load_runtime()
+    from .shell import install_shell_integration as install
+    return install(console=console)
 
 
 def uninstall_shell_integration() -> int:
-    """Remove bash hotkey integration from ~/.bashrc."""
-    bashrc = Path.home() / ".bashrc"
-    marker_start = "# >>> AIE SHELL INTEGRATION >>>"
-    marker_end = "# <<< AIE SHELL INTEGRATION <<<"
-    if not bashrc.exists():
-        console.print(_safe_text("No ~/.bashrc found."))
-        return 0
-    content = bashrc.read_text("utf-8")
-    if marker_start in content and marker_end in content:
-        start_idx = content.find(marker_start)
-        end_idx = content.find(marker_end) + len(marker_end)
-        new_content = (content[:start_idx].rstrip() + "\n" + content[end_idx:].lstrip()).strip() + "\n"
-        bashrc.write_text(new_content, "utf-8")
-        console.print(Panel(
-            f"✓ AIE shell integration removed from {bashrc}\n\n"
-            "Reload your shell with: [dim]source ~/.bashrc[/dim]",
-            title="🤖 Shell Integration",
-            border_style="green",
-        ))
-    else:
-        console.print(_safe_text("No AIE shell integration found in ~/.bashrc."))
-    return 0
+    _load_runtime()
+    from .shell import uninstall_shell_integration as uninstall
+    return uninstall(console=console)
 
 
 def setup_readline_history(history_filename: str = "history") -> Path | None:
-    """Enable GNU readline line editing, persistent history, and arrow key navigation."""
-    try:
-        import atexit
-        import readline
-    except ImportError:
-        return None
+    from .shell import setup_readline_history as setup
+    return setup(history_filename)
 
-    try:
-        # Standard and application cursor key mappings for history navigation
-        readline.parse_and_bind(r'"\e[A": previous-history')
-        readline.parse_and_bind(r'"\e[B": next-history')
-        readline.parse_and_bind(r'"\eOA": previous-history')
-        readline.parse_and_bind(r'"\eOB": next-history')
-        readline.parse_and_bind(r'"\ei": "topics\n"')
-        readline.parse_and_bind(r'"\eI": "topics\n"')
-    except Exception:
-        pass
 
-    try:
-        history_dir = Path.home() / ".config" / "aie"
-        history_dir.mkdir(parents=True, exist_ok=True)
-        history_file = history_dir / history_filename
-        if history_file.is_file():
-            try:
-                readline.read_history_file(str(history_file))
-            except Exception:
-                pass
-        readline.set_history_length(1000)
+def format_prompt(cwd_display: str) -> str:
+    from .shell import format_prompt as format_shell_prompt
+    return format_shell_prompt(cwd_display)
 
-        def save_history() -> None:
-            try:
-                readline.write_history_file(str(history_file))
-            except Exception:
-                pass
 
-        atexit.register(save_history)
-        return history_file
-    except Exception:
-        return None
+def format_continuation_prompt() -> str:
+    from .shell import format_continuation_prompt as continuation
+    return continuation()
 
 
 def is_shell_command(text: str) -> bool:
-    """Return True if text is a shell command rather than an AI inquiry."""
-    text = text.strip()
-    if not text:
-        return False
-    # Explicit AI queries or commands
-    if text.startswith(("?", "aie ", "ask ", "explain ", ":")):
-        return False
-    if text.endswith("?"):
-        return False
-    lower = text.lower()
-    question_starters = (
-        "how to", "how do i", "how can i", "what is", "what are",
-        "why is", "why does", "why did", "where is", "when should",
-        "can you", "tell me", "show me", "explain"
-    )
-    if any(lower.startswith(q) for q in question_starters):
-        return False
-
-    # Package plans are handled by the assistant's package planner
-    if package_plan(text) is not None:
-        return False
-
-    # Control commands
-    if lower in {"topics", "commands", "help"}:
-        return False
-
-    try:
-        tokens = shlex.split(text)
-    except ValueError:
-        tokens = text.split()
-
-    if not tokens:
-        return False
-
-    first = tokens[0]
-    # Check if first token is a valid system executable
-    if shutil.which(first):
-        return True
-    # Check if pipeline or redirect starts with valid executable
-    if any(c in text for c in ("|", ">", "<", "&&", ";")):
-        sub_first = text.split()[0]
-        if shutil.which(sub_first):
-            return True
-
-    return False
+    from .shell import is_shell_command as classify_shell
+    return classify_shell(text, package_plan=package_plan)
 
 
 def handle_shell_command(cmd_str: str) -> int:
-    """Execute a validated shell command directly in the user terminal."""
-    try:
-        tokens = shlex.split(cmd_str)
-    except ValueError:
-        tokens = cmd_str.split()
-
-    if tokens:
-        first = tokens[0]
-        if first in DESTRUCTIVE_COMMANDS or any(t.startswith("mkfs") for t in tokens):
-            console.print(Panel(
-                f"[bold yellow]⚠️ Safety Warning:[/bold yellow] This command can remove data or modify filesystems.\n"
-                f"Command: [bold cyan]{cmd_str}[/bold cyan]",
-                border_style="yellow",
-            ))
-            ans = Prompt.ask("Do you really want to run this? [y/N]", default="n")
-            if ans.casefold() not in {"y", "yes"}:
-                console.print("[yellow]Cancelled.[/yellow]")
-                return 130
-
-    try:
-        res = subprocess.run(cmd_str, shell=True)
-        return res.returncode
-    except Exception as err:
-        console.print(f"[red]Error: {err}[/red]")
-        return 1
+    _load_runtime()
+    from .shell import handle_shell_command as execute
+    return execute(cmd_str, console=console, change_directory=handle_cd)
 
 
 def handle_cd(arg: str) -> None:
-    """Built-in directory change for interactive sessions."""
-    target = arg.strip()
-    if not target or target == "~":
-        dest = Path.home()
-    elif target == "-":
-        dest = Path(os.environ.get("OLDPWD", str(Path.home())))
-    else:
-        dest = Path(target).expanduser()
-    try:
-        old = os.getcwd()
-        os.chdir(dest)
-        os.environ["OLDPWD"] = old
-        os.environ["PWD"] = os.getcwd()
-    except Exception as err:
-        console.print(f"[red]cd: {err}[/red]")
+    _load_runtime()
+    from .shell import handle_cd as change_directory
+    change_directory(arg, console=console)
 
 
-def run_repl(assistant: SimpleModeAssistant, session: Session) -> int:
-    """Run an interactive multi-turn REPL with session context and readline navigation."""
-    hist_file = setup_readline_history("history")
+def choose_model_interactive(assistant: SimpleModeAssistant) -> str | None:
+    _load_runtime()
+    from .repl import choose_model_interactive as choose
+    return choose(assistant, console=console)
 
-    console.print(Panel(
-        f"[bold cyan]AIE Interactive REPL[/bold cyan] (Session: [bold green]{session.session_id}[/bold green])\n"
-        "[dim]Type your question or request. Commands:\n"
-        "  :help        - Show available commands\n"
-        "  :clear       - Clear conversation history in this session\n"
-        "  :history     - Show previous messages in this session\n"
-        "  :mode <m>    - Change persona (elder, beginner, advanced, code)\n"
-        "  :session     - Display active session ID and message count\n"
-        "  :exit, :q    - Exit REPL (or press Ctrl+D / Ctrl+C)[/dim]",
-        title="🤖 AIE Assistant",
-        border_style="bright_blue",
-        box=box.ROUNDED,
-    ))
 
-    while True:
-        try:
-            cwd_display = str(Path.cwd()).replace(str(Path.home()), "~")
-            prompt_str = f"aie ({assistant.mode}):{cwd_display}> "
-            user_input = input(prompt_str).strip()
-        except (EOFError, KeyboardInterrupt):
-            console.print("\n[yellow]Session ended. Goodbye![/yellow]")
-            break
-
-        if not user_input:
-            continue
-
-        if hist_file:
-            try:
-                import readline
-                readline.write_history_file(str(hist_file))
-            except Exception:
-                pass
-
-        cmd = user_input.casefold()
-        if cmd in {":exit", ":quit", ":q", "exit", "quit"}:
-            console.print("[yellow]Goodbye![/yellow]")
-            break
-        if cmd == "clear":
-            os.system("clear")
-            continue
-        if cmd == "pwd" or cmd.startswith("pwd "):
-            console.print(os.getcwd())
-            continue
-        if cmd == "cd" or cmd.startswith("cd "):
-            parts = user_input.split(maxsplit=1)
-            handle_cd(parts[1] if len(parts) > 1 else "~")
-            continue
-        if is_shell_command(user_input):
-            handle_shell_command(user_input)
-            continue
-        if cmd == ":help":
-            console.print(Panel(
-                ":help              - Show this help message\n"
-                ":clear             - Clear conversation history in this session\n"
-                ":history           - Show previous messages in this session\n"
-                ":model [name]      - View or dynamically switch active AI model\n"
-                ":models            - List available local Ollama models\n"
-                ":kb, :stats        - Display offline knowledge base statistics\n"
-                ":mode <m>          - Switch mode to elder, beginner, advanced, or code\n"
-                ":session           - Display active session ID and message count\n"
-                ":exit, :q          - Exit REPL",
-                title="REPL Help",
-                border_style="cyan",
-            ))
-            continue
-        if cmd == ":clear":
-            session.clear()
-            console.print("[green]Session history cleared.[/green]")
-            continue
-        if cmd == ":history":
-            history = session.get_history(max_messages=10)
-            if not history:
-                console.print("[dim]No messages in current session yet.[/dim]")
-            else:
-                for msg in history:
-                    role_style = "bold cyan" if msg["role"] == "user" else "bold green"
-                    console.print(f"[{role_style}]{msg['role'].capitalize()}:[/{role_style}] {msg['content']}")
-            continue
-        if cmd == ":session":
-            console.print(f"Session ID: [bold cyan]{session.session_id}[/bold cyan] ({len(session.messages)} messages stored)")
-            continue
-        if cmd in {":models", "/models", "models"}:
-            from aie.providers import list_ollama_models
-            models = list_ollama_models()
-            if not models:
-                console.print("[yellow]No local Ollama models found or Ollama is unreachable.[/yellow]")
-            else:
-                table = Table(title="🤖 Available Local Models", box=box.ROUNDED, border_style="bright_blue")
-                table.add_column("Model Name", style="bold cyan")
-                table.add_column("Parameters", justify="center", style="magenta")
-                table.add_column("Size", justify="right")
-                table.add_column("Status", justify="center")
-                for m in models:
-                    is_active = m["name"] == assistant.model
-                    status = "[bold green]Active[/bold green]" if is_active else "[dim]Available[/dim]"
-                    table.add_row(m["name"], m.get("parameter_size") or "-", m.get("size") or "-", status)
-                console.print(table)
-            continue
-        if cmd.startswith(":model"):
-            parts = user_input.split(maxsplit=1)
-            if len(parts) == 1:
-                provider_name = getattr(assistant.provider, "__class__", type(assistant.provider)).__name__
-                console.print(f"Current model: [bold cyan]{assistant.model}[/bold cyan] (Provider: [green]{provider_name}[/green])")
-            else:
-                new_model = parts[1].strip()
-                try:
-                    assistant.set_model(new_model)
-                    console.print(f"[bold green]Switched model to:[/bold green] [bold cyan]{new_model}[/bold cyan]")
-                except Exception as err:
-                    console.print(f"[red]Failed to switch model:[/red] {err}")
-            continue
-        if cmd in {":kb", ":knowledge", ":stats"}:
-            from aie.knowledge_db import get_knowledge_db_stats
-            stats = get_knowledge_db_stats(assistant.knowledge_db_path)
-            if not stats.get("exists"):
-                console.print("[yellow]Knowledge database has not been initialized.[/yellow]")
-            else:
-                console.print(Panel(
-                    f"• Total Data Points: [bold cyan]{stats['count']:,}[/bold cyan]\n"
-                    f"• Database Size: [magenta]{stats['size_mb']} MB[/magenta]\n"
-                    f"• Location: [dim]{stats['path']}[/dim]",
-                    title="📚 Knowledge Base Statistics",
-                    border_style="bright_blue",
-                ))
-            continue
-        if cmd.startswith(":mode"):
-            parts = user_input.split(maxsplit=1)
-            if len(parts) == 1:
-                console.print(f"Current mode: [bold cyan]{assistant.mode}[/bold cyan]")
-            else:
-                new_mode = parts[1].strip().casefold()
-                if new_mode in {"elder", "beginner", "advanced", "code"}:
-                    assistant.mode = new_mode
-                    console.print(f"Switched mode to: [bold cyan]{new_mode}[/bold cyan]")
-                else:
-                    console.print("[red]Invalid mode. Choose from: elder, beginner, advanced, code[/red]")
-            continue
-
-        try:
-            assistant.process(user_input, session=session)
-        except KeyboardInterrupt:
-            console.print("\n[yellow]Operation cancelled.[/yellow]")
-        except Exception as error:
-            logger.exception("REPL error")
-            console.print(f"[red]Error:[/red] {error}")
-
-    return 0
+def run_repl(assistant: SimpleModeAssistant, session: Session | None, *, interactive: bool = False) -> int:
+    _load_runtime()
+    from .repl import run_repl as run
+    return run(
+        assistant, session, console=console, setup_history=setup_readline_history,
+        format_prompt=format_prompt,
+        handle_shell_command=handle_shell_command, handle_cd=handle_cd,
+        choose_model=choose_model_interactive, interactive=interactive,
+    )
 
 
 def main():
     from aie import __version__
-    from aie.profile import has_valid_profile, run_wizard
 
     parser = argparse.ArgumentParser(
         description="AIE — Offline-first local AI terminal assistant for Linux",
@@ -1377,7 +1279,10 @@ def main():
     parser.add_argument("--api-base-url", help="Base URL for OpenAI-compatible provider")
     parser.add_argument("--rag-knowledge", action="append", default=[], metavar="DIR", help="Additional local documentation directory")
     parser.add_argument("--add-data", "--import-data", metavar="JSONL_FILE", help="Import external JSONL data points into knowledge database")
+    parser.add_argument("--index-mandb", "--sync-mandb", action="store_true", help="Read and index all system manual pages (mandb) into knowledge database")
     parser.add_argument("--knowledge-stats", action="store_true", help="Display knowledge base data point statistics")
+    parser.add_argument("--optimize-db", action="store_true", help="Optimize and compact the knowledge database")
+    parser.add_argument("--download-knowledge", action="store_true", help="Download the optional extended knowledge pack")
     parser.add_argument("--knowledge-db", metavar="DB_FILE", default=None, help="Path to SQLite knowledge database file")
     parser.add_argument("--no-knowledge-db", action="store_true", help="Disable SQLite knowledge database retrieval")
     parser.add_argument("--ask", metavar="QUESTION", help="Answer one question and exit")
@@ -1386,8 +1291,45 @@ def main():
     parser.add_argument("--debug", action="store_true", help="Show diagnostic logging")
     parser.add_argument("query", nargs="*", help="Optional question or command to run directly")
     args = parser.parse_args()
+    _load_runtime()
+    _load_runtime("logging", "logger")
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError):
+        pass
     if args.debug:
         logging.basicConfig(level=logging.DEBUG)
+
+    if args.optimize_db or args.download_knowledge:
+        operation = "download knowledge pack" if args.download_knowledge else "optimize knowledge database"
+        try:
+            from .knowledge_db import optimize_knowledge_db, download_knowledge_pack, get_extended_knowledge_db_path
+
+            target = Path(args.knowledge_db).expanduser().resolve() if args.knowledge_db else (
+                get_extended_knowledge_db_path() if args.download_knowledge else get_knowledge_db_path()
+            )
+            with console.status(f"Working: {operation}...", spinner="dots") as status:
+                if args.download_knowledge:
+                    def progress(received: int, total: int | None = None) -> None:
+                        detail = f"{received:,} bytes" + (f" / {total:,}" if total else "")
+                        status.update(f"Downloading knowledge pack: {detail}")
+                    download_knowledge_pack(target, progress)
+                    message = f"Knowledge pack downloaded to {target}."
+                else:
+                    if not target.is_file():
+                        console.print(_safe_text(f"No knowledge database at {target}; built-in guides remain available."))
+                        return 0
+                    saved_mb = optimize_knowledge_db(target)
+                    message = f"Knowledge database optimized: {target}\nSpace reclaimed: {saved_mb:.2f} MB."
+            console.print(Panel(_safe_text(message), border_style="green"))
+            return 0
+        except KeyboardInterrupt:
+            console.print(_safe_text("Cancelled."))
+            return 130
+        except Exception as error:
+            console.print(Panel(_safe_text(f"Failed to {operation}: {error}"), border_style="red"))
+            return 1
 
     if args.install_integration:
         return install_shell_integration()
@@ -1395,6 +1337,7 @@ def main():
         return uninstall_shell_integration()
 
     if args.list_chats:
+        _load_runtime("SessionManager")
         session_mgr = SessionManager()
         sessions = session_mgr.list_sessions()
         if not sessions:
@@ -1412,6 +1355,7 @@ def main():
         return 0
 
     if args.delete_chat:
+        _load_runtime("SessionManager")
         session_mgr = SessionManager()
         try:
             if session_mgr.delete_session(args.delete_chat):
@@ -1440,6 +1384,7 @@ def main():
             return 1
 
     if args.list_models:
+        _load_runtime("DEFAULT_MODEL")
         from aie.config import get_configured_model
         from aie.providers import list_ollama_models
         configured = get_configured_model() or DEFAULT_MODEL
@@ -1478,9 +1423,10 @@ def main():
     if args.add_data:
         from aie.knowledge_db import import_jsonl_data, get_knowledge_db_stats
         try:
+            target_db = Path(args.knowledge_db).expanduser().resolve() if args.knowledge_db else None
             with console.status(f"[bold cyan]Importing data points from {args.add_data}...[/bold cyan]", spinner="dots"):
-                count = import_jsonl_data(args.add_data)
-            stats = get_knowledge_db_stats()
+                count = import_jsonl_data(args.add_data, db_path=target_db)
+            stats = get_knowledge_db_stats(target_db)
             console.print(Panel(
                 f"[bold green]Successfully imported {count:,} data points![/bold green]\n\n"
                 f"• Total Data Points: [bold cyan]{stats['count']:,}[/bold cyan]\n"
@@ -1496,7 +1442,7 @@ def main():
 
     if args.knowledge_stats:
         from aie.knowledge_db import get_knowledge_db_stats
-        stats = get_knowledge_db_stats()
+        stats = get_knowledge_db_stats(Path(args.knowledge_db).expanduser().resolve() if args.knowledge_db else None)
         if not stats.get("exists"):
             console.print(Panel("Knowledge database has not been initialized yet.", title="📚 Knowledge Base", border_style="yellow"))
         else:
@@ -1508,6 +1454,26 @@ def main():
                 border_style="bright_blue",
             ))
         return 0
+
+    if args.index_mandb:
+        from aie.knowledge_db import index_mandb, get_knowledge_db_stats
+        try:
+            target_db = Path(args.knowledge_db).expanduser().resolve() if args.knowledge_db else None
+            with console.status("[bold cyan]Reading and indexing all system manual pages (mandb)...[/bold cyan]", spinner="dots"):
+                count = index_mandb(db_path=target_db)
+            stats = get_knowledge_db_stats(target_db)
+            console.print(Panel(
+                f"[bold green]Successfully indexed {count:,} manual pages from mandb![/bold green]\n\n"
+                f"• Total Data Points: [bold cyan]{stats['count']:,}[/bold cyan]\n"
+                f"• Database Size: [magenta]{stats['size_mb']} MB[/magenta]\n"
+                f"• Location: [dim]{stats['path']}[/dim]",
+                title="📚 Manual Pages (mandb) Indexed",
+                border_style="green",
+            ))
+            return 0
+        except Exception as err:
+            console.print(Panel(f"Failed to index mandb: {err}", border_style="red"))
+            return 1
 
     query_text = args.ask or (" ".join(args.query).strip() if args.query else None)
 
@@ -1523,7 +1489,20 @@ def main():
 
     # First-run or explicit wizard invocation
     if args.setup or query_text in {"setup", "init"}:
+        from aie.profile import run_wizard
         run_wizard()
+        if sys.stdin.isatty():
+            from .knowledge_db import index_mandb
+            try:
+                if Prompt.ask("Index installed manual pages locally (no download)?", choices=["y", "n"], default="n") == "y":
+                    target_db = Path(args.knowledge_db).expanduser().resolve() if args.knowledge_db else None
+                    with console.status("Indexing local manual pages..."):
+                        count = index_mandb(db_path=target_db)
+                    console.print(_safe_text(f"Indexed {count:,} manual pages."))
+            except (KeyboardInterrupt, EOFError):
+                console.print(_safe_text("Indexing cancelled; built-in guides remain available."))
+            except (OSError, ValueError) as error:
+                console.print(_safe_text(f"Indexing failed: {error}. Retry with aie --index-mandb."))
         return 0
 
     effective_mode = "code" if args.code else args.mode
@@ -1563,6 +1542,7 @@ def main():
 
     try:
         rag_dirs = [*args.rag_knowledge]
+        _load_runtime("DEFAULT_MODEL", "build_provider")
         system_knowledge = Path("/etc/aie/knowledge")
         if system_knowledge.is_dir():
             rag_dirs.append(system_knowledge)
@@ -1575,6 +1555,7 @@ def main():
             api_key=args.api_key,
         )
         effective_db = None
+        extended_db = None
         if not args.no_knowledge_db:
             if args.knowledge_db:
                 effective_db = Path(args.knowledge_db).expanduser().resolve()
@@ -1582,6 +1563,9 @@ def main():
                 db_cand = get_knowledge_db_path()
                 if db_cand.is_file():
                     effective_db = db_cand
+                if not os.getenv("AIE_KNOWLEDGE_DB"):
+                    from .knowledge_db import get_extended_knowledge_db_path
+                    extended_db = get_extended_knowledge_db_path()
 
         assistant = SimpleModeAssistant(
             knowledge_dir,
@@ -1591,6 +1575,8 @@ def main():
             enable_profiling=args.profile,
             stream=not args.no_stream,
             knowledge_db_path=effective_db,
+            use_knowledge_db=not args.no_knowledge_db,
+            extended_knowledge_db_path=extended_db,
         )
     except (OSError, ValueError) as error:
         console.print(_safe_text(f"Error: Knowledge base is unavailable: {error}"))
@@ -1598,6 +1584,7 @@ def main():
 
     active_session: Session | None = None
     if args.chat or args.repl:
+        _load_runtime("SessionManager")
         session_mgr = SessionManager()
         session_id = args.chat or f"repl_{int(time.time())}"
         try:
@@ -1608,6 +1595,28 @@ def main():
 
     if args.repl:
         return run_repl(assistant, session=active_session)
+
+    if query_text in {"/model", ":model", "model", "/models", ":models", "models"}:
+        choose_model_interactive(assistant)
+        return 0
+
+    if query_text and query_text.startswith(("/model ", ":model ", "model ")):
+        parts = query_text.split(maxsplit=1)
+        if len(parts) > 1:
+            from aie.config import set_configured_model
+            new_model = parts[1].strip()
+            try:
+                assistant.set_model(new_model)
+                set_configured_model(new_model)
+                console.print(Panel(
+                    f"[bold green]✓ Active model set to:[/bold green] [bold cyan]{new_model}[/bold cyan]\n"
+                    f"[dim]Saved to ~/.config/aie/config.json[/dim]",
+                    title="⚙️ Model Updated",
+                    border_style="green",
+                ))
+            except Exception as err:
+                console.print(Panel(f"Failed to switch model: {err}", border_style="red"))
+            return 0
 
     if query_text:
         try:
@@ -1621,7 +1630,8 @@ def main():
             return 1
         return 0
 
-    if not has_valid_profile() and sys.stdin.isatty():
+    from aie.profile import has_valid_profile, run_wizard
+    if sys.stdin.isatty() and not has_valid_profile():
         console.print(Panel(
             "Welcome to AIE! No user profile was detected.\n"
             "Would you like to run the quick configuration wizard to select your mode?",
@@ -1635,102 +1645,8 @@ def main():
         except (KeyboardInterrupt, EOFError):
             pass
 
-    class TerminalPrompt(Prompt):
-        prompt_suffix = " "
-
-    hist_file = setup_readline_history("history")
-    console.rule("[bold bright_blue]SimpleMode OS — Terminal Assistant[/]")
-    console.print(_safe_text(f"Mode: {effective_mode} | Type topics for help | quit to exit"))
-    assistant.greet()
-    while True:
-        try:
-            cwd_display = str(Path.cwd()).replace(str(Path.home()), "~")
-            user_input = TerminalPrompt.ask(f"\n[bold green]aie[/bold green]:[bold blue]{cwd_display}[/bold blue]$")
-            if not user_input.strip():
-                continue
-            cleaned_input = user_input.strip()
-            if hist_file:
-                try:
-                    import readline
-                    readline.write_history_file(str(hist_file))
-                except Exception:
-                    pass
-
-            # 1. Exit / Quit
-            if cleaned_input.lower() in {"quit", "exit", ":q", ":exit", "bye"}:
-                console.print(Panel("Goodbye! 👋", border_style="bright_blue"))
-                break
-
-            # 2. Builtin shell commands
-            if cleaned_input.lower() == "clear":
-                os.system("clear")
-                continue
-            if cleaned_input == "pwd" or cleaned_input.startswith("pwd "):
-                console.print(os.getcwd())
-                continue
-            if cleaned_input == "cd" or cleaned_input.startswith("cd "):
-                parts = cleaned_input.split(maxsplit=1)
-                handle_cd(parts[1] if len(parts) > 1 else "~")
-                continue
-
-            # 3. Strip 'aie ' prefix if user typed 'aie ...' inside aie
-            if cleaned_input.startswith("aie "):
-                cleaned_input = cleaned_input[4:].strip()
-
-            if cleaned_input in {":models", "/models", "models"}:
-                from aie.providers import list_ollama_models
-                models = list_ollama_models()
-                if not models:
-                    console.print("[yellow]No local Ollama models found or Ollama is unreachable.[/yellow]")
-                else:
-                    table = Table(title="🤖 Available Local Models", box=box.ROUNDED, border_style="bright_blue")
-                    table.add_column("Model Name", style="bold cyan")
-                    table.add_column("Parameters", justify="center", style="magenta")
-                    table.add_column("Size", justify="right")
-                    table.add_column("Status", justify="center")
-                    for m in models:
-                        is_active = m["name"] == assistant.model
-                        status = "[bold green]Active[/bold green]" if is_active else "[dim]Available[/dim]"
-                        table.add_row(m["name"], m.get("parameter_size") or "-", m.get("size") or "-", status)
-                    console.print(table)
-                continue
-            if cleaned_input.startswith(":model"):
-                parts = cleaned_input.split(maxsplit=1)
-                if len(parts) == 1:
-                    console.print(f"Current model: [bold cyan]{assistant.model}[/bold cyan]")
-                else:
-                    new_model = parts[1].strip()
-                    try:
-                        assistant.set_model(new_model)
-                        console.print(f"[bold green]Switched model to:[/bold green] [bold cyan]{new_model}[/bold cyan]")
-                    except Exception as err:
-                        console.print(f"[red]Failed to switch model:[/red] {err}")
-                continue
-
-            # 4. Check if this is a standard shell command execution
-            if is_shell_command(cleaned_input):
-                handle_shell_command(cleaned_input)
-                continue
-
-            # 5. Otherwise process with AI Assistant
-            try:
-                ai_query = cleaned_input
-                if ai_query.startswith("?"):
-                    ai_query = ai_query[1:].strip()
-                elif ai_query.startswith(("ask ", "explain ")):
-                    ai_query = ai_query.split(maxsplit=1)[1].strip()
-
-                if not assistant.process(ai_query, session=active_session):
-                    break
-            except Exception as error:
-                logger.exception("Assistant request failed")
-                console.print(_safe_text(f"I couldn't process that request: {error}"))
-        except (KeyboardInterrupt, EOFError):
-            console.print(Panel("Goodbye! 👋", border_style="bright_blue"))
-            break
-    return 0
+    return run_repl(assistant, active_session, interactive=True)
 
 
 if __name__ == "__main__":
     raise SystemExit(main())
-

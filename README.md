@@ -131,7 +131,7 @@ $ aie --chat net-fix "how do I bring it back up?"
 | **Persistent Multi-Turn Sessions** | **✓ (`--chat <id>`, sliding win)** | ✓ (History files) | ✗ | ✗ (Ephemeral) |
 | **Interactive Terminal REPL** | **✓ (`--repl`)** | ✓ (`--repl`) | ✓ (`--multiline`) | ✓ (`run`) |
 | **System State Gathering** | **✓ (Parallel read-only facts)** | ✗ | ✗ | ✗ |
-| **Zero External Python Deps** | **✓ (Pure standard lib + Rich)** | ✗ (Click, requests, etc.) | ✓ (Go binary) | ✗ (C++ daemon) |
+| **Python Runtime Dependencies** | **Rich + RapidFuzz** | Click, requests, etc. | None (Go binary) | C++ daemon |
 
 ---
 
@@ -202,6 +202,30 @@ flowchart TD
 
 ## 🚀 Quick Start
 
+### Assistant-First Input
+
+See [edge-case tests and measured small-model comparisons](docs/model-testing.md)
+for SmolLM2/Qwen results and reproducible benchmark commands.
+
+AIE is an assistant, not a replacement for your normal terminal. Inside AIE:
+
+| Input | Behavior |
+| --- | --- |
+| `hi`, `thanks` | Instant local reply, no model required |
+| `hi, how do I configure wifi?` | Answers the whole question |
+| `ls -la`, `check my disk space` | Assistant request, not raw shell execution |
+| `!ls -la` | Shows the exact command and asks before running Bash |
+| `install cmake` | Shows a package plan and asks before making changes |
+| `/cd ~/Projects`, `/pwd` | Changes or displays AIE's working directory |
+| `/help`, `/model`, `/mode advanced` | AIE controls |
+| `? !important question` | Forces assistant routing, even with command-like text |
+
+Shell operators, executable names, and short words no longer trigger automatic
+shell execution. Explicit `!` commands run with your user permissions, are not
+sandboxed, and require a terminal confirmation. Use normal Terminal for general
+shell work. Existing `cd`, `pwd`, `clear`, and colon-prefixed AIE controls remain
+available; other bare shell commands now go to the assistant.
+
 ### Installation
 
 Run the automated standalone installer:
@@ -212,22 +236,30 @@ cd aie
 ./install.sh
 ```
 
-The installer detects `pipx` or provisions an isolated virtual environment at `~/.local/share/aie/venv` and symlinks the executable to `~/.local/bin/aie`.
+The installer provisions an isolated virtual environment at `~/.local/share/aie/venv` and symlinks the executable to `~/.local/bin/aie`. A valid adjacent checkout is installed locally; a standalone or piped installer instead asks PyPI for the latest stable `aie` release. Python 3.10+ with venv support is required. Python dependency installation may need network access; no model or knowledge pack is downloaded automatically.
+
+Use `./install.sh --help` for side-effect-free usage, `--prefix "$HOME/aie-test" --no-modify-path --non-interactive` for an isolated install, and `--setup` to explicitly index local manual pages. Interactive prompts default to no; noninteractive runs never prompt. The default installation adds safely quoted, idempotent PATH entries for new Bash/POSIX and applicable Zsh shells.
+
+Core Markdown knowledge ships in every package. Wheels, Debian packages, optional standalone binaries, offline installation, and release knowledge-pack configuration are covered in [Packaging and Distribution](docs/distribution.md).
 
 *To uninstall:*
 ```bash
 ./install.sh --uninstall
 ```
 
+Supply the same `--prefix` if customized. Uninstall removes only the owned venv and matching symlink, preserving your knowledge databases, configuration, sessions, and shell startup files.
+
 ### Setup Local Model (Optional)
 
-For natural language synthesis, install [Ollama](https://ollama.com) and pull the recommended Small Language Model:
+For natural language synthesis, separately install and start [Ollama](https://ollama.com), then explicitly pull a model:
 
 ```bash
 ollama pull qwen3.5:0.8b
 ```
 
 *(If Ollama is not running, AIE automatically falls back to its offline extractive knowledge engine).*
+
+The installer checks Ollama CLI/daemon availability with a timeout and only pulls with explicit consent (`--pull-model qwen3.5:0.8b` or an affirmative interactive answer). Use `aie --provider offline` to choose core offline knowledge directly.
 
 ---
 
@@ -322,9 +354,12 @@ AIE REPL > :model                  # Display current active model
 AIE REPL > :model deepseek-r1:1.5b # Switch model on the fly
 ```
 
-### 8. Massive Offline Knowledge Base (57,000+ Data Points)
-AIE includes a dedicated SQLite FTS5 BM25 search engine for lightning-fast sub-millisecond retrieval across tens of thousands of Linux packages, Debian wiki guides, official documentation, and man pages:
+### 8. Core and Expanded Offline Knowledge
+AIE bundles curated Markdown guides and includes a SQLite FTS5 BM25 search engine for optional expanded knowledge. Large databases and `.db.gz` caches are not bundled in Python packages. Record counts depend on the local manuals and datasets you explicitly import; no hosted expanded pack is assumed. See [knowledge tiers and release assets](docs/distribution.md#knowledge-tiers).
 ```bash
+# Expand from this machine's installed manuals, without downloading a corpus
+aie --index-mandb
+
 # View current knowledge base statistics
 aie --knowledge-stats
 
@@ -364,7 +399,7 @@ aie/
 ├── src/aie/                # Core assistant package
 │   ├── assistant.py        # CLI entry point, REPL, and query coordinator
 │   ├── config.py           # Persistent configuration management (~/.config/aie/config.json)
-│   ├── knowledge_db.py     # SQLite FTS5 BM25 search engine (57,000+ indexed data points)
+│   ├── knowledge_db.py     # SQLite FTS5 BM25 search engine (optional expanded knowledge)
 │   ├── intents.py          # Fast TF-IDF centroid intent classification (100% cov)
 │   ├── safety.py           # Hardened deterministic command security gate (100% cov)
 │   ├── session.py          # Multi-turn atomic session persistence & sliding window (98% cov)

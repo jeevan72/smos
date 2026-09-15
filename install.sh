@@ -1,182 +1,154 @@
 #!/usr/bin/env bash
-# ==============================================================================
-# AIE (AI Engine) - Offline-First Local AI Terminal Assistant Installer
-# ==============================================================================
-
+# A dedicated venv keeps AIE out of the distribution's managed Python environment.
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-INSTALL_PREFIX="${HOME}/.local"
-BIN_DIR="${INSTALL_PREFIX}/bin"
-SHARE_DIR="${INSTALL_PREFIX}/share/aie"
-VENV_DIR="${SHARE_DIR}/venv"
-
-COLOR_GREEN="\033[1;32m"
-COLOR_CYAN="\033[1;36m"
-COLOR_YELLOW="\033[1;33m"
-COLOR_RED="\033[1;31m"
-COLOR_RESET="\033[0m"
-
-log_info() {
-    printf "${COLOR_CYAN}[INFO]${COLOR_RESET} %s\n" "$1"
-}
-
-log_success() {
-    printf "${COLOR_GREEN}[SUCCESS]${COLOR_RESET} %s\n" "$1"
-}
-
-log_warn() {
-    printf "${COLOR_YELLOW}[WARN]${COLOR_RESET} %s\n" "$1"
-}
-
-log_error() {
-    printf "${COLOR_RED}[ERROR]${COLOR_RESET} %s\n" "$1" >&2
-}
-
 show_help() {
-    cat <<EOF
-AIE Installer
+    cat <<'EOF'
+Usage: bash install.sh [OPTIONS]
+       curl <reviewed-installer-url> | bash -s -- [OPTIONS]
 
-Usage:
-    ./install.sh [OPTIONS]
+Install a valid adjacent local checkout, otherwise the latest stable aie on PyPI.
+  --prefix DIR         Install to DIR/bin and DIR/share/aie/venv (default ~/.local)
+  --venv               Use the dedicated venv (the default)
+  --dev                Include development dependencies (local checkout only)
+  --setup              Opt in to indexing local manual pages; never runs a wizard
+  --pull-model MODEL   Explicitly consent to downloading this Ollama model
+  --non-interactive    Disable all prompts (also automatic without a terminal)
+  --no-modify-path     Do not append PATH entries to shell startup files
+  --uninstall          Remove only this installer's owned venv and matching link
+  -h, --help           Show help without modifying anything
 
-Options:
-    -h, --help       Show this help message
-    --pipx           Force installation using pipx
-    --venv           Force installation using standalone ~/.local/share/aie/venv
-    --dev            Install with development dependencies
-    --uninstall      Uninstall AIE and remove symlinks and venv
+No models, knowledge packs, shell hotkeys, or system packages are installed
+automatically. pip may need network access; use PIP_NO_INDEX/PIP_FIND_LINKS
+with pre-provisioned dependencies for an offline installation.
 EOF
 }
 
-uninstall_aie() {
-    log_info "Uninstalling AIE..."
-    if command -v pipx >/dev/null 2>&1 && pipx list 2>/dev/null | grep -q "package aie"; then
-        pipx uninstall aie || true
-    fi
-
-    if [[ -L "${BIN_DIR}/aie" || -f "${BIN_DIR}/aie" ]]; then
-        rm -f "${BIN_DIR}/aie"
-        log_info "Removed ${BIN_DIR}/aie"
-    fi
-
-    if [[ -d "${SHARE_DIR}" ]]; then
-        rm -rf "${SHARE_DIR}"
-        log_info "Removed ${SHARE_DIR}"
-    fi
-
-    # Try uninstalling shell integration if aie is still executable
-    if [[ -x "${SCRIPT_DIR}/aie" ]]; then
-        "${SCRIPT_DIR}/aie" --uninstall-integration >/dev/null 2>&1 || true
-    fi
-
-    log_success "AIE has been uninstalled."
-    exit 0
+die() { printf 'Error: %s\n' "$*" >&2; exit 1; }
+confirm() {
+    local answer
+    [[ "$interactive" == 1 ]] || return 1
+    printf '%s [y/N] ' "$1"
+    IFS= read -r -t 30 answer || return 1
+    [[ "$answer" == y || "$answer" == Y || "$answer" == yes || "$answer" == YES ]]
 }
 
-check_python() {
-    if ! command -v python3 >/dev/null 2>&1; then
-        log_error "Python 3 is required but not installed."
-        exit 1
-    fi
-
-    local py_ver
-    py_ver="$(python3 -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')"
-    local major="${py_ver%%.*}"
-    local minor="${py_ver##*.}"
-
-    if [[ "${major}" -lt 3 || ("${major}" -eq 3 && "${minor}" -lt 10) ]]; then
-        log_error "Python 3.10 or higher is required (found ${py_ver})."
-        exit 1
-    fi
-    log_info "Found Python ${py_ver}"
+# All external setup operations have a deadline and cannot consume a piped script.
+bounded() {
+    local seconds="$1"
+    shift
+    python3 -c 'import os, signal, subprocess, sys
+process = subprocess.Popen(sys.argv[2:], stdin=subprocess.DEVNULL, start_new_session=True)
+try:
+    sys.exit(process.wait(timeout=int(sys.argv[1])))
+except subprocess.TimeoutExpired:
+    os.killpg(process.pid, signal.SIGKILL)
+    process.wait()
+    print("Operation timed out", file=sys.stderr)
+    sys.exit(124)
+' "$seconds" "$@" </dev/null
 }
 
 main() {
-    local method="auto"
-    local dev_mode=0
-
+    # Parse help before inspecting HOME, the source path, or creating directories.
+    for arg in "$@"; do
+        if [[ "$arg" == --help || "$arg" == -h ]]; then show_help; return; fi
+    done
+    local prefix="${HOME:-}/.local" setup=0 dev=0 uninstall=0 modify_path=1
+    local interactive=0 model="" source="" spec="aie" script_path="${BASH_SOURCE[0]:-}"
+    [[ -t 0 && -t 1 ]] && interactive=1
     while [[ $# -gt 0 ]]; do
         case "$1" in
-            -h|--help)
-                show_help
-                exit 0
-                ;;
-            --uninstall)
-                uninstall_aie
-                ;;
-            --pipx)
-                method="pipx"
-                shift
-                ;;
-            --venv)
-                method="venv"
-                shift
-                ;;
-            --dev)
-                dev_mode=1
-                shift
-                ;;
-            *)
-                log_error "Unknown option: $1"
-                show_help
-                exit 1
-                ;;
+            --prefix|--pull-model)
+                [[ $# -ge 2 && -n "$2" && "$2" != --* ]] || die "$1 requires a value"
+                if [[ "$1" == --prefix ]]; then prefix="$2"; else model="$2"; fi
+                shift 2 ;;
+            --setup) setup=1; shift ;;
+            --dev) dev=1; shift ;;
+            --venv) shift ;;
+            --non-interactive) interactive=0; shift ;;
+            --no-modify-path) modify_path=0; shift ;;
+            --uninstall) uninstall=1; shift ;;
+            *) die "Unknown option: $1 (see --help)" ;;
         esac
     done
+    [[ -n "${HOME:-}" && "$HOME" == /* ]] || die 'HOME must be an absolute directory'
+    command -v python3 >/dev/null || die 'Python 3.10+ and its venv module are required'
+    python3 -c 'import sys; sys.exit(sys.version_info < (3, 10))' </dev/null || die 'Python 3.10+ is required'
+    prefix="$(python3 -c 'import os, sys; print(os.path.realpath(os.path.expanduser(sys.argv[1])))' "$prefix")"
+    [[ "$prefix" != / && "$prefix" != *:* && "$prefix" != *$'\n'* && "$prefix" != *$'\r'* ]] || die 'Unsafe prefix (root, colon, or newline)'
+    [[ -z "$model" || "$model" =~ ^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$ ]] || die 'Invalid Ollama model name'
+    local bin="$prefix/bin" share="$prefix/share/aie" venv="$prefix/share/aie/venv"
+    local marker="$venv/.aie-installer-owned" link="$bin/aie"
+    [[ ! -L "$prefix/share" && ! -L "$share" && ! -L "$venv" && ! -L "$bin" ]] || die 'Refusing symlinked installation directories'
 
-    check_python
-
-    mkdir -p "${BIN_DIR}"
-
-    if [[ "${method}" == "auto" ]]; then
-        if command -v pipx >/dev/null 2>&1; then
-            method="pipx"
-        else
-            method="venv"
+    if [[ "$uninstall" == 1 ]]; then
+        if [[ -L "$link" && "$(readlink "$link")" == "$venv/bin/aie" ]]; then rm -- "$link"; fi
+        if [[ -f "$marker" && ! -L "$marker" ]] && grep -Fxq 'aie-installer-v1' "$marker"; then
+            rm -rf -- "$venv"
+        elif [[ -e "$venv" ]]; then
+            printf 'Kept unmarked venv: %s\n' "$venv"
         fi
+        printf 'Uninstalled owned files only. Knowledge, configuration, and shell startup files were preserved.\n'
+        return
     fi
 
-    if [[ "${method}" == "pipx" ]]; then
-        log_info "Installing via pipx..."
-        local extra_flag=""
-        if [[ ${dev_mode} -eq 1 ]]; then
-            extra_flag="[dev]"
+    if [[ -e "$link" || -L "$link" ]]; then
+        [[ -L "$link" && "$(readlink "$link")" == "$venv/bin/aie" ]] || die "Refusing to replace $link"
+    fi
+    if [[ -e "$venv" ]]; then
+        [[ -f "$marker" && ! -L "$marker" ]] && grep -Fxq 'aie-installer-v1' "$marker" || die "Refusing unowned venv: $venv"
+    fi
+    if [[ -n "$script_path" && -f "$script_path" ]]; then
+        source="$(cd -- "$(dirname -- "$script_path")" && pwd -P)"
+        if [[ -f "$source/pyproject.toml" && -f "$source/src/aie/__init__.py" && -f "$source/src/aie/assistant.py" && -f "$source/src/aie/knowledge/index.json" ]] &&
+            grep -Eq '^name = "aie"$' "$source/pyproject.toml"; then
+            spec="$source"
         fi
-        pipx install "${SCRIPT_DIR}${extra_flag}" --force
+    fi
+    if [[ "$dev" == 1 ]]; then
+        [[ "$spec" != aie ]] || die '--dev requires a valid local checkout'
+        spec+='[dev]'
+    fi
+    printf 'Installing %s into %s\n' "$spec" "$venv"
+    mkdir -p -- "$bin" "$share"
+    if [[ ! -d "$venv" ]]; then
+        mkdir -- "$venv"
+        printf 'aie-installer-v1\n' > "$marker"
+    fi
+    bounded 120 python3 -m venv "$venv" || die 'Cannot create venv; install your distribution python3-venv package'
+    bounded 900 "$venv/bin/python" -m pip --disable-pip-version-check --no-input install \
+        --timeout 30 --retries 1 --upgrade "$spec"
+    [[ -x "$venv/bin/aie" ]] || die 'Installed package did not provide an aie entry point'
+    ln -sfn -- "$venv/bin/aie" "$link"
+
+    if [[ "$modify_path" == 1 ]]; then
+        # POSIX single quoting works in .profile as well as Bash/Zsh, even for '$' and quotes.
+        local quoted="'${bin//\'/\'\\\'\'}'" path_line rc
+        printf -v path_line 'case ":${PATH-}:" in *:%s:*) ;; *) PATH=%s"${PATH:+:$PATH}"; export PATH ;; esac # AIE PATH' "$quoted" "$quoted"
+        local rc_files=("$HOME/.profile" "$HOME/.bashrc")
+        if [[ "${SHELL:-}" == */zsh || -f "${ZDOTDIR:-$HOME}/.zshrc" ]]; then
+            rc_files+=("${ZDOTDIR:-$HOME}/.zshrc")
+        fi
+        for rc in "${rc_files[@]}"; do
+            if ! grep -Fxq -- "$path_line" "$rc" 2>/dev/null; then
+                printf '\n%s\n' "$path_line" >> "$rc"
+            fi
+        done
+        printf 'PATH configured for new shells. For this shell: %s\n' "$path_line"
+    fi
+    printf 'Installed: %s\n' "$link"
+    if [[ "$setup" == 1 ]] || confirm 'Index locally installed manual pages (no download)?'; then
+        bounded 600 "$link" --index-mandb || printf 'Manual-page indexing failed; retry with aie --index-mandb.\n' >&2
+    fi
+    if command -v ollama >/dev/null && bounded 5 ollama list >/dev/null 2>&1; then
+        printf 'Ollama CLI and daemon are available.\n'
+        if [[ -z "$model" ]] && confirm 'Download the optional Ollama model qwen3.5:0.8b?'; then model='qwen3.5:0.8b'; fi
+        if [[ -n "$model" ]]; then bounded 1800 ollama pull "$model"; fi
     else
-        log_info "Installing into dedicated virtual environment (${VENV_DIR})..."
-        mkdir -p "${SHARE_DIR}"
-        if [[ ! -d "${VENV_DIR}" ]]; then
-            python3 -m venv "${VENV_DIR}"
-        fi
-        "${VENV_DIR}/bin/pip" install --upgrade pip setuptools wheel
-        local pkg_spec="${SCRIPT_DIR}"
-        if [[ ${dev_mode} -eq 1 ]]; then
-            pkg_spec="${SCRIPT_DIR}[dev]"
-        fi
-        "${VENV_DIR}/bin/pip" install "${pkg_spec}"
-        ln -sf "${VENV_DIR}/bin/aie" "${BIN_DIR}/aie"
+        printf 'Ollama CLI or daemon unavailable; core offline knowledge remains usable (--provider offline).\n'
+        [[ -z "$model" ]] || die 'Model not pulled. Install/start Ollama and explicitly retry --pull-model'
     fi
-
-    # Ensure binary is executable
-    chmod +x "${BIN_DIR}/aie" 2>/dev/null || true
-
-    log_success "AIE installed successfully to ${BIN_DIR}/aie"
-
-    # Verify PATH
-    if [[ ":$PATH:" != *":${BIN_DIR}:"* ]]; then
-        log_warn "${BIN_DIR} is not in your PATH."
-        log_warn "Add the following line to your ~/.bashrc or ~/.zshrc:"
-        echo "    export PATH=\"\${HOME}/.local/bin:\$PATH\""
-    fi
-
-    echo ""
-    log_info "Try running:"
-    echo "    aie --version"
-    echo "    aie \"how to check disk space\""
-    echo "    aie --repl"
-    echo "    aie --install-integration  # Enables Alt+I hotkey in Bash"
 }
 
 main "$@"

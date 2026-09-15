@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import pytest
 
@@ -142,3 +143,52 @@ def test_assistant_knowledge_db_env_override(tmp_path: Path, monkeypatch: pytest
     assert result is True
     assert assistant.history[-1]["topic"] == "ripgrep"
     assert assistant.history[-1]["confidence"] == "knowledge_db"
+
+
+def test_parse_and_index_mandb(tmp_path: Path) -> None:
+    from aie.knowledge_db import index_mandb, parse_man_page_file, get_mandb_commands
+    db_file = tmp_path / "mandb_test.db"
+
+    # Create dummy man page structure
+    man_root = tmp_path / "man"
+    man1 = man_root / "man1"
+    man1.mkdir(parents=True)
+    sample_man = man1 / "mytool.1"
+    sample_man.write_text(
+        ".TH MYTOOL 1 \"2026-01-01\"\n"
+        ".SH NAME\nmytool \\- awesome terminal widget\n"
+        ".SH SYNOPSIS\n\\fBmytool\\fR [\\-v] [\\-p port]\n"
+        ".SH DESCRIPTION\nMytool is a lightweight tool for recording terminals.\n"
+        ".SH OPTIONS\n\\-v\nVerbose mode\n"
+    )
+
+    parsed = parse_man_page_file(sample_man, {"mytool (1)": "awesome terminal widget"})
+    assert parsed is not None
+    title, content, source, url = parsed
+    assert title == "mytool (1)"
+    assert "awesome terminal widget" in content
+    assert "## SYNOPSIS" in content
+    assert source == "mandb"
+    assert url == "man:mytool(1)"
+
+    # Test indexing with custom MANPATH
+    old_manpath = os.environ.get("MANPATH")
+    try:
+        os.environ["MANPATH"] = str(man_root)
+        count = index_mandb(db_path=db_file)
+        assert count >= 1
+        results = search_knowledge_db("mytool", db_path=db_file)
+        assert len(results) >= 1
+        assert results[0]["title"] == "mytool (1)"
+        assert results[0]["source"] == "mandb"
+    finally:
+        if old_manpath is not None:
+            os.environ["MANPATH"] = old_manpath
+        else:
+            os.environ.pop("MANPATH", None)
+
+    # Test get_mandb_commands
+    cmds = get_mandb_commands()
+    assert isinstance(cmds, frozenset)
+    assert "ls" in cmds or "arecord" in cmds
+

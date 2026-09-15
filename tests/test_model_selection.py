@@ -138,3 +138,60 @@ def test_cli_list_models_flag(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("sys.argv", ["aie", "--list-models"])
     exit_code = main()
     assert exit_code == 0
+
+
+def test_choose_model_interactive_selection(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from aie.assistant import choose_model_interactive
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    provider = OllamaHTTPProvider(model="qwen3.5:2b")
+    assistant = SimpleModeAssistant(knowledge_dir="", provider=provider)
+
+    mock_models = [
+        {"name": "qwen3.5:2b", "size": "1.2 GB", "parameter_size": "1.9B"},
+        {"name": "llama3.2:3b", "size": "2.0 GB", "parameter_size": "3.2B"},
+    ]
+
+    with patch("aie.providers.list_ollama_models", return_value=mock_models):
+        with patch("rich.prompt.Prompt.ask", return_value="2"):
+            chosen = choose_model_interactive(assistant)
+
+    assert chosen == "llama3.2:3b"
+    assert assistant.model == "llama3.2:3b"
+    assert get_configured_model() == "llama3.2:3b"
+
+
+def test_cli_slash_model_direct(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setattr("sys.argv", ["aie", "/model", "llama3.2:3b"])
+
+    exit_code = main()
+    assert exit_code == 0
+    assert get_configured_model() == "llama3.2:3b"
+
+
+def test_is_shell_command_model_commands() -> None:
+    from aie.assistant import is_shell_command
+
+    assert is_shell_command("/model") is False
+    assert is_shell_command("/models") is False
+    assert is_shell_command("/model qwen3.5:2b") is False
+    assert is_shell_command(":model") is False
+    assert is_shell_command(":models") is False
+    assert is_shell_command("model") is False
+    assert is_shell_command("models") is False
+
+
+def test_detect_system_memory_gb() -> None:
+    from unittest.mock import mock_open
+    from aie.repl import _detect_system_memory_gb
+
+    fake_meminfo = "MemTotal:       16304128 kB\nMemFree:         8123456 kB\n"
+    with patch("builtins.open", mock_open(read_data=fake_meminfo)):
+        mem = _detect_system_memory_gb()
+        assert mem == 15.5
+
+    with patch("builtins.open", side_effect=OSError("No /proc/meminfo")):
+        assert _detect_system_memory_gb() is None
+
+

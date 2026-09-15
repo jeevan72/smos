@@ -84,3 +84,19 @@ def test_confirm_handles_interrupt_and_eof() -> None:
     assert confirm("Run?", stdin=_Tty(), input_fn=raise_interrupt) is False
     assert confirm("Run?", stdin=_Tty(), input_fn=raise_eof) is False
 
+
+def test_handle_shell_command_destructive_with_sudo_asks_confirmation() -> None:
+    from unittest.mock import MagicMock, patch
+    from rich.console import Console
+    from aie.shell import handle_shell_command
+
+    console = Console(quiet=True)
+    cd_mock = MagicMock()
+    for cmd in ("sudo rm -rf /", "sudo dd if=/dev/zero of=/dev/sda", "pkexec shred -u file", "sudo mkfs.ext4 /dev/sda1"):
+        with patch("rich.prompt.Prompt.ask", return_value="n"):
+            with patch("subprocess.run") as mock_run:
+                code = handle_shell_command(cmd, console=console, change_directory=cd_mock)
+                assert code == 130
+                mock_run.assert_not_called()
+
+

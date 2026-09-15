@@ -12,19 +12,42 @@ import re
 STOP_WORDS = frozenset({"a", "an", "and", "are", "can", "do", "for", "how", "i", "is", "me", "my", "please", "the", "to", "what", "with", "you"})
 PACKAGE_VERBS = frozenset({"install", "remove", "uninstall", "purge", "update", "upgrade"})
 
+# Patterns that signal conversational / question intent rather than a direct
+# package command.  Checked against the lowered full text.
+_QUESTION_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"\bhow\s+(to|do\s+i|can\s+i|should\s+i|would\s+i)\b"),
+    re.compile(r"\bhow\s+(install|remove|uninstall|purge|update|upgrade)\b"),
+    re.compile(r"\b(can|could|would|will)\s+(you|u)\s+(tell|show|explain|help)\b"),
+    re.compile(r"\b(what\s+is|what\s+are|what\s+does|explain|tell\s+me)\b"),
+    re.compile(r"\b(steps?\s+to|way\s+to|guide|tutorial|instructions?\s+for)\b"),
+    re.compile(r"\b(why|when|where)\s+(to|did|does|do|is|are|was|were|can|could|should|would|won'?t|can'?t|not)\b"),
+    re.compile(r"\b(is\s+it\s+safe\s+to|should\s+i|can\s+i|may\s+i|how\s+come)\b"),
+)
+
 
 class RequestKind(str, Enum):
     PACKAGE_REQUEST = "package_request"
     NEEDS_MODEL = "needs_model"
 
 
+def _is_question(text: str) -> bool:
+    """Return True when *text* reads like a conversational question."""
+    lowered = text.casefold().strip()
+    if lowered.endswith("?") and not any(lowered.startswith(verb) for verb in PACKAGE_VERBS):
+        return True
+    return any(pattern.search(lowered) for pattern in _QUESTION_PATTERNS)
+
+
 def classify_request(text: str) -> RequestKind:
     """Route package-language deterministically before any model call.
 
-    This broad classifier deliberately detects phrases such as "can you install
-    cmake". Only the stricter package parser may turn one into an executable
-    action, so conversational text cannot become a command accidentally.
+    Direct commands (``install cmake``, ``sudo apt remove vim``) are routed to
+    the package handler.  Conversational questions that merely *mention* a
+    package verb (``can you tell me how to install chrome``) are sent to the
+    model so the user gets a helpful answer instead of a safety wall.
     """
+    if _is_question(text):
+        return RequestKind.NEEDS_MODEL
     words = re.findall(r"[a-z0-9]+", text.casefold())
     if words and words[0] == "sudo":
         words = words[1:]

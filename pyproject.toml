@@ -25,12 +25,12 @@ classifiers = [
     "Topic :: System :: Shells",
 ]
 dependencies = [
-    "rich>=14.0.0",
-    "rapidfuzz>=3.13.0",
-    "markdown>=3.8.2",
+    "rich>=13.3.1",
+    "rapidfuzz>=2.13.7",
 ]
 
 [project.optional-dependencies]
+binary = ["pyinstaller>=6.0"]
 dev = [
     "ruff>=0.8.0",
     "mypy>=1.13.0",
@@ -49,6 +49,15 @@ Homepage = "https://github.com/jeevan72/aie"
 Repository = "https://github.com/jeevan72/aie"
 Issues = "https://github.com/jeevan72/aie/issues"
 Changelog = "https://github.com/jeevan72/aie"
+
+[tool.hatch.build]
+exclude = [
+    "*.db", "*.db.gz", "*.db-*", "*.sqlite3", "*.sqlite3-*",
+    "**/__pycache__", "*.pyc", ".pytest_cache", ".hypothesis", ".coverage*",
+]
+
+[tool.hatch.build.targets.sdist]
+include = ["/src/aie", "/tests", "/scripts", "/docs", "/aie", "/install.sh", "/pyproject.toml", "/README.md", "/LICENSE"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/aie"]
@@ -72,6 +81,7 @@ ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["src"]
 addopts = "--strict-markers -ra"
 
 [tool.coverage.run]

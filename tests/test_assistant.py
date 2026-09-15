@@ -4,8 +4,12 @@ import pytest
 
 from aie import providers as providers_module
 from aie.assistant import (
+    COMMON_APPS,
     PageTree,
     SimpleModeAssistant,
+    _extract_package_target,
+    _lookup_unsupported_app,
+    _resolve_package_name,
     correction_candidate,
     correction_candidates,
     detect_intent,
@@ -433,5 +437,257 @@ def test_code_mode_prefers_model_fallback() -> None:
     assistant.process("bash script with ANSI color codes")
     assert assistant.history[-1]["topic"] == "model"
     assert model.called_with_mode == "code"
+
+
+def test_is_shell_command_vs_prompt() -> None:
+    from aie.assistant import is_shell_command
+    # Shell commands
+    assert is_shell_command("record -p") is True
+    assert is_shell_command("s") is True
+    assert is_shell_command("ls -la") is True
+    assert is_shell_command("export FOO=bar") is True
+    assert is_shell_command("pwd") is True
+    assert is_shell_command("cd ..") is True
+    assert is_shell_command("arecord -f cd test.wav") is True
+    assert is_shell_command("cat file.txt | grep foo") is True
+    assert is_shell_command("!echo hi") is True
+    assert is_shell_command("$ ls") is True
+
+    # Prompts / Questions
+    assert is_shell_command("how install chrome") is False
+    assert is_shell_command("how to screen record in ubuntu command") is False
+    assert is_shell_command("what is mandb") is False
+    assert is_shell_command("explain chrome") is False
+    assert is_shell_command("why is my internet slow") is False
+    assert is_shell_command("topics") is False
+    assert is_shell_command("quit") is False
+    assert is_shell_command("wifi") is False
+    assert is_shell_command("install cmake") is False  # package plan handled separately
+    assert is_shell_command("make a simple web page using html") is False
+    assert is_shell_command("write a python script to download files") is False
+    assert is_shell_command("create a new file") is False
+    assert is_shell_command("build a calculator in c") is False
+    assert is_shell_command("test if port 80 is open") is False
+    assert is_shell_command("make clean") is True
+    assert is_shell_command("make -j4") is True
+    assert is_shell_command("test -f /etc/passwd") is True
+
+
+def test_how_install_chrome_answers_without_blocking() -> None:
+    assistant = SimpleModeAssistant(str(KNOWLEDGE), provider=ExtractiveProvider())
+    result = assistant.process("how install chrome")
+    assert result is True
+    assert len(assistant.history) >= 1
+    last_turn = assistant.history[-1]
+    assert last_turn["status"] == "answer"
+    assert last_turn["topic"] == "software"
+    assert "software.md" in str(last_turn.get("rag_sources", []))
+
+
+def test_make_prompt_reaches_model_fallback() -> None:
+    class Model:
+        def answer(self, question: str, context: str, mode: str) -> str:
+            return "<!DOCTYPE html><html><body><h1>Hello</h1></body></html>"
+
+    assistant = SimpleModeAssistant(str(KNOWLEDGE), provider=Model(), stream=False)
+    result = assistant.process("make a simple web page using html")
+    assert result is True
+    assert assistant.history[-1]["status"] == "answer"
+    assert assistant.history[-1]["topic"] == "model"
+
+
+
+def test_format_prompt_readline_safe(monkeypatch: pytest.MonkeyPatch) -> None:
+    from aie.assistant import format_prompt, format_continuation_prompt, setup_readline_history
+    import sys
+
+    # Under TTY, all ANSI escapes must be wrapped in \001 and \002 so backspace doesn't delete the prompt
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
+    monkeypatch.delenv("TERM", raising=False)
+    p = format_prompt("~")
+    assert "\001\033[1;36m\002[aie]" in p
+    assert "\001\033[0m\002" in p
+    assert "\001\033[1;34m\002~" in p
+    assert p.endswith(" > ")
+
+    cont = format_continuation_prompt()
+    assert "\001\033[2m\002... \001\033[0m\002" == cont
+
+    # Under dumb terminal, non-ANSI plain text is returned
+    monkeypatch.setenv("TERM", "dumb")
+    p_dumb = format_prompt("~/docs")
+    assert p_dumb == "[aie] ~/docs > "
+    assert format_continuation_prompt() == "... "
+
+    # Verify readline bindings
+    setup_readline_history()
+
+
+def test_resolve_package_name_common_apps() -> None:
+    """COMMON_APPS alias map resolves popular app names to package names."""
+    assert _resolve_package_name("chrome") == "google-chrome-stable"
+    assert _resolve_package_name("libreoffice") == "libreoffice"
+    assert _resolve_package_name("vs code") == "code"
+    assert _resolve_package_name("vscode") == "code"
+    assert _resolve_package_name("visual studio code") == "code"
+    assert _resolve_package_name("obs studio") == "obs-studio"
+    assert _resolve_package_name("google chrome") == "google-chrome-stable"
+    assert _resolve_package_name("libre office") == "libreoffice"
+    assert _resolve_package_name("build essential") == "build-essential"
+    assert _resolve_package_name("gnome tweaks") == "gnome-tweaks"
+    assert _resolve_package_name("midnight commander") == "mc"
+
+
+def test_resolve_package_name_returns_none_for_unknown() -> None:
+    assert _resolve_package_name("super editor pro") is None
+    assert _resolve_package_name("nonexistent app") is None
+
+
+def test_package_plan_multi_word_via_alias(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Multi-word package names are resolved through COMMON_APPS."""
+    monkeypatch.setattr("aie.assistant.shutil.which", lambda command: None)
+    plan = package_plan("install libre office")
+    assert plan is not None
+    assert plan.package == "libreoffice"
+    assert plan.action == "install"
+    assert plan.argv == ("sudo", "apt", "install", "libreoffice")
+
+
+def test_package_plan_multi_word_vs_code(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("aie.assistant.shutil.which", lambda command: None)
+    plan = package_plan("install vs code")
+    assert plan is not None
+    assert plan.package == "code"
+    assert plan.argv == ("sudo", "apt", "install", "code")
+
+
+def test_package_plan_multi_word_unknown_returns_none(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Multi-word names not in COMMON_APPS return None (don't guess)."""
+    monkeypatch.setattr("aie.assistant.shutil.which", lambda command: None)
+    assert package_plan("install super editor pro") is None
+
+
+def test_package_plan_single_word_alias(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Single-word aliases still work through COMMON_APPS."""
+    monkeypatch.setattr("aie.assistant.shutil.which", lambda command: None)
+    plan = package_plan("install chrome")
+    assert plan is not None
+    assert plan.package == "google-chrome-stable"
+
+
+def test_is_shell_command_multi_word_install(monkeypatch: pytest.MonkeyPatch) -> None:
+    """'install libre office' and 'can u install ms word' should NOT be treated as shell commands."""
+    from aie.assistant import is_shell_command
+    assert is_shell_command("install libre office") is False
+    assert is_shell_command("remove some package") is False
+    assert is_shell_command("can u install ms word") is False
+    assert is_shell_command("can you install word") is False
+
+
+def test_lookup_unsupported_app() -> None:
+    """Unsupported apps (MS Word, Photoshop, etc.) are recognized with alternatives."""
+    app = _lookup_unsupported_app("ms word")
+    assert app is not None
+    assert app["name"] == "Microsoft Word"
+    assert any("LibreOffice" in alt[0] for alt in app["alternatives"])
+
+    assert _lookup_unsupported_app("word") is not None
+    assert _lookup_unsupported_app("photoshop")["name"] == "Adobe Photoshop"
+    assert _lookup_unsupported_app("excel")["name"] == "Microsoft Excel"
+    assert _lookup_unsupported_app("itunes")["name"] == "Apple iTunes"
+    assert _lookup_unsupported_app("autocad")["name"] == "Autodesk AutoCAD"
+    assert _lookup_unsupported_app("fl studio")["name"] == "FL Studio (FruityLoops)"
+    assert _lookup_unsupported_app("ms paint")["name"] == "Microsoft Paint (MS Paint)"
+    assert _lookup_unsupported_app("winrar")["name"] == "WinRAR"
+    assert _lookup_unsupported_app("ccleaner")["name"] == "CCleaner"
+    assert _lookup_unsupported_app("utorrent")["name"] == "uTorrent / BitTorrent"
+    assert _lookup_unsupported_app("after effects")["name"] == "Adobe After Effects"
+    assert _lookup_unsupported_app("garageband")["name"] == "Apple GarageBand"
+    assert _lookup_unsupported_app("visio")["name"] == "Microsoft Visio"
+    assert _lookup_unsupported_app("unknown_app_xyz") is None
+
+
+def test_extract_package_target() -> None:
+    assert _extract_package_target("can u install ms word") == ("install", "ms word")
+    assert _extract_package_target("can you install cmake for me") == ("install", "cmake")
+    assert _extract_package_target("install libre office") == ("install", "libre office")
+    assert _extract_package_target("sudo apt remove vim") == ("remove", "vim")
+
+
+def test_unsupported_app_explains_and_does_not_block() -> None:
+    """Asking for MS Word or Photoshop explains it is unsupported without ugly errors."""
+    assistant = SimpleModeAssistant(str(KNOWLEDGE), provider=ExtractiveProvider(), action_confirm_fn=lambda _: False)
+    result = assistant.process("can u install ms word")
+    assert result is True
+    assert len(assistant.history) >= 1
+    last_turn = assistant.history[-1]
+    assert last_turn["status"] == "package_request_needs_clarification"
+    assert last_turn.get("unsupported_app") == "Microsoft Word"
+
+    result = assistant.process("install photoshop")
+    assert result is True
+    last_turn = assistant.history[-1]
+    assert last_turn["status"] == "package_request_needs_clarification"
+    assert last_turn.get("unsupported_app") == "Adobe Photoshop"
+
+    result = assistant.process("can u install winrar")
+    assert result is True
+    last_turn = assistant.history[-1]
+    assert last_turn["status"] == "package_request_needs_clarification"
+    assert last_turn.get("unsupported_app") == "WinRAR"
+
+
+def test_creation_or_code_request_detection() -> None:
+    from aie.assistant import _is_creation_or_code_request
+
+    assert _is_creation_or_code_request("make a simple web page using html") is True
+    assert _is_creation_or_code_request("write a python script to download files") is True
+    assert _is_creation_or_code_request("create a bash script for backup") is True
+    assert _is_creation_or_code_request("build a react counter") is True
+    assert _is_creation_or_code_request("generate a basic html template") is True
+    assert _is_creation_or_code_request("how do I use grep") is False
+    assert _is_creation_or_code_request("tar extract archive") is False
+    assert _is_creation_or_code_request("what is neofetch") is False
+
+
+def test_kb_result_relevance() -> None:
+    from aie.assistant import _is_kb_result_relevant
+
+    assert _is_kb_result_relevant("tar extract archive", "tar (1)") is True
+    assert _is_kb_result_relevant("git commit amend", "git-commit (1)") is True
+    assert _is_kb_result_relevant("how to use curl", "curl (1)") is True
+    assert _is_kb_result_relevant("what is neofetch", "nala-install (8)") is False
+    assert _is_kb_result_relevant("make a simple web page using html", "lwptut (3pm)") is False
+    assert _is_kb_result_relevant("make a simple web page using html", "Mail::Mailer (3pm)") is False
+    assert _is_kb_result_relevant("how do I search for text in files", "zenity (1)") is False
+
+
+def test_creation_query_routes_directly_to_model_provider() -> None:
+    class MockModelProvider:
+        def __init__(self) -> None:
+            self.model = "mock-model"
+            self.last_question = ""
+
+        def answer(self, question: str, context: str, mode: str, history=None) -> str:
+            self.last_question = question
+            return "<!DOCTYPE html><html><body><h1>Hello</h1></body></html>"
+
+        def stream_answer(self, question: str, context: str, mode: str, history=None):
+            self.last_question = question
+            yield "<!DOCTYPE html><html><body><h1>Hello</h1></body></html>"
+
+    provider = MockModelProvider()
+    assistant = SimpleModeAssistant(
+        str(KNOWLEDGE),
+        mode="beginner",
+        provider=provider,
+    )
+    result = assistant.process("make a simple web page using html")
+    assert result is True
+    last_turn = assistant.history[-1]
+    assert last_turn["status"] == "answer"
+    assert last_turn["topic"] == "model"
+    assert provider.last_question == "make a simple web page using html"
+
 
 

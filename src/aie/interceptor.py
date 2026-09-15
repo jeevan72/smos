@@ -194,7 +194,7 @@ def run_interactive_install(operation: str, cmd_args):
 
     while True:
         try:
-            choice = input("\n\033[1;33mShall I install? Select a number (or 'c' to cancel): \033[0m").strip().lower()
+            choice = input("\n\001\033[1;33m\002Shall I install? Select a number (or 'c' to cancel): \001\033[0m\002").strip().lower()
             if choice == "c":
                 print("\033[1;31mCancelled.\033[0m")
                 sys.exit(130)

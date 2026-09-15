@@ -25,6 +25,8 @@ STOP_WORDS = frozenset({
     "write", "script", "scripts", "code", "create", "make", "give", "show", "tell", "using",
 })
 
+CACHE_VERSION = 2
+
 
 def tokenize(text: str) -> tuple[str, ...]:
     text = text.casefold().replace("wi-fi", "wifi")
@@ -33,6 +35,10 @@ def tokenize(text: str) -> tuple[str, ...]:
         word = raw.rstrip("._-")
         if word.endswith("s") and len(word) > 4 and not word.endswith("ss"):
             word = word[:-1]
+        elif word.endswith("ing") and len(word) > 6:
+            word = word[:-3]
+        elif word.endswith("ed") and len(word) > 5:
+            word = word[:-2]
         if len(word) > 1 and word not in STOP_WORDS:
             tokens.append(word)
     return tuple(tokens)
@@ -85,6 +91,18 @@ class LocalRag:
             self.loaded_from_cache = False
             self._save_cache()
 
+        # Document features are immutable for this index snapshot. Build once,
+        # then visit only chunks sharing a query term on subsequent searches.
+        self._features = []
+        self._postings: dict[str, set[int]] = {}
+        for index, chunk in enumerate(self._chunks):
+            tokens = tokenize(chunk.content)
+            token_set = frozenset(tokens)
+            stems = frozenset(tokenize(chunk.source.stem))
+            self._features.append((token_set, stems, self._vector(tokens)))
+            for token in token_set:
+                self._postings.setdefault(token, set()).add(index)
+
     @property
     def document_count(self) -> int:
         return len({chunk.source for chunk in self._chunks})
@@ -117,6 +135,8 @@ class LocalRag:
             return None
         try:
             data = json.loads(self.cache_path.read_text(encoding="utf-8"))
+            if not isinstance(data, dict) or data.get("version") != CACHE_VERSION:
+                return None
             if data.get("chunk_words") != self.chunk_words:
                 return None
             if data.get("knowledge_roots") != [str(d) for d in self.knowledge_dirs]:
@@ -142,6 +162,7 @@ class LocalRag:
         try:
             self.cache_path.parent.mkdir(parents=True, exist_ok=True)
             data = {
+                "version": CACHE_VERSION,
                 "chunk_words": self.chunk_words,
                 "knowledge_roots": [str(d) for d in self.knowledge_dirs],
                 "file_signatures": self._file_signatures,
@@ -206,6 +227,8 @@ class LocalRag:
         return {token: log((total + 1) / (count + 1)) + 1 for token, count in counts.items()}
 
     def search(self, query: str, limit: int = 3) -> tuple[RagChunk, ...]:
+        if limit <= 0:
+            return ()
         query_tokens = tokenize(query)
         if not query_tokens:
             return ()
@@ -214,16 +237,17 @@ class LocalRag:
             query_vector = self._vector(query_tokens)
             if query_vector:
                 query_set = set(query_tokens)
-                for chunk in self._chunks:
-                    chunk_tokens = tokenize(chunk.content)
-                    common_tokens = query_set & set(chunk_tokens)
-                    if not common_tokens:
-                        continue
-                    stem_tokens = set(tokenize(chunk.source.stem))
+                candidates: set[int] = set()
+                for token in query_set:
+                    candidates.update(self._postings.get(token, ()))
+                # Original chunk order remains the stable tie-break for one file.
+                for index in sorted(candidates):
+                    chunk = self._chunks[index]
+                    token_set, stem_tokens, chunk_vector = self._features[index]
+                    common_tokens = query_set & token_set
                     stem_match = bool(query_set & stem_tokens)
                     if len(query_tokens) >= 3 and len(common_tokens) < 2 and not stem_match:
                         continue
-                    chunk_vector = self._vector(chunk_tokens)
                     score = sum(query_vector.get(token, 0.0) * chunk_vector.get(token, 0.0) for token in query_vector)
                     if stem_match:
                         score += 0.2 * len(query_set & stem_tokens)

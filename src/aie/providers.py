@@ -7,7 +7,7 @@ import os
 import socket
 import urllib.error
 import urllib.request
-from typing import Any, Iterable, Iterator, Protocol
+from typing import Any, Iterable, Iterator, Protocol, Sequence
 
 DEFAULT_MODEL = "qwen3.5:0.8b"
 DEFAULT_HOST = "http://127.0.0.1:11434"
@@ -113,22 +113,30 @@ class OllamaHTTPProvider:
         model: str = DEFAULT_MODEL,
         host: str | None = None,
         timeout: float = DEFAULT_TIMEOUT,
+        num_predict: int | None = None,
+        code_num_predict: int | None = None,
+        keep_alive: str | int | None = None,
     ) -> None:
         self.model = model
         self.host = (host or os.getenv("OLLAMA_HOST") or DEFAULT_HOST).rstrip("/")
         self.timeout = timeout
+        self.num_predict = int(num_predict if num_predict is not None else os.getenv("AIE_NUM_PREDICT", "500"))
+        self.code_num_predict = int(code_num_predict if code_num_predict is not None else os.getenv("AIE_CODE_NUM_PREDICT", "128"))
+        if self.num_predict < 1 or self.code_num_predict < 1:
+            raise ValueError("Generation token limits must be positive")
+        self.keep_alive = keep_alive if keep_alive is not None else os.getenv("AIE_KEEP_ALIVE", "5m")
 
-    def _build_request(self, prompt: str, stream: bool = False) -> urllib.request.Request:
+    def _build_request(self, prompt: str, stream: bool = False, mode: str = "beginner") -> urllib.request.Request:
         url = f"{self.host}/api/generate"
         payload = {
             "model": self.model,
             "prompt": prompt,
             "stream": stream,
             "think": False,
-            "keep_alive": "5m",
+            "keep_alive": self.keep_alive,
             "options": {
                 "temperature": 0.2,
-                "num_predict": 500,
+                "num_predict": self.code_num_predict if mode == "code" else self.num_predict,
             },
         }
         data = json.dumps(payload).encode("utf-8")
@@ -147,12 +155,19 @@ class OllamaHTTPProvider:
         history: Sequence[dict[str, Any]] | None = None,
     ) -> str:
         prompt = format_prompt(question, context, mode, history=history)
-        req = self._build_request(prompt, stream=False)
+        req = self._build_request(prompt, stream=False, mode=mode)
 
         try:
             with urllib.request.urlopen(req, timeout=self.timeout) as resp:
                 raw = resp.read().decode("utf-8")
-                result = json.loads(raw)
+                try:
+                    result = json.loads(raw)
+                except json.JSONDecodeError as error:
+                    raise RuntimeError("Ollama returned invalid JSON") from error
+                if not isinstance(result, dict):
+                    raise RuntimeError("Ollama returned an invalid response object")
+                if result.get("error"):
+                    raise RuntimeError(f"Ollama generation failed: {result['error']}")
                 ans = str(result.get("response", "")).strip()
                 if not ans and result.get("thinking"):
                     ans = str(result.get("thinking", "")).strip()
@@ -189,7 +204,7 @@ class OllamaHTTPProvider:
         history: Sequence[dict[str, Any]] | None = None,
     ) -> Iterator[str]:
         prompt = format_prompt(question, context, mode, history=history)
-        req = self._build_request(prompt, stream=True)
+        req = self._build_request(prompt, stream=True, mode=mode)
 
         try:
             with urllib.request.urlopen(req, timeout=self.timeout) as resp:
@@ -200,6 +215,10 @@ class OllamaHTTPProvider:
                         chunk = json.loads(line.decode("utf-8"))
                     except json.JSONDecodeError:
                         continue
+                    if not isinstance(chunk, dict):
+                        raise RuntimeError("Ollama returned an invalid stream object")
+                    if chunk.get("error"):
+                        raise RuntimeError(f"Ollama generation failed: {chunk['error']}")
                     token = chunk.get("response", "") or chunk.get("thinking", "")
                     if token:
                         yield str(token)
@@ -448,5 +467,3 @@ def list_ollama_models(host: str | None = None, timeout: float = 3.0) -> list[di
             return result
     except Exception:
         return []
-
-

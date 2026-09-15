@@ -12,6 +12,10 @@ Verifies fundamental security invariants:
 from __future__ import annotations
 
 import string
+import pytest
+
+pytest.importorskip("hypothesis")
+
 from hypothesis import given, settings, strategies as st
 
 from aie.safety import (

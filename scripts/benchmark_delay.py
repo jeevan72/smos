@@ -16,8 +16,13 @@ import os
 from pathlib import Path
 import random
 import string
+import subprocess
+import sys
 import tempfile
 import time
+
+# Support direct execution from a source checkout without an editable install.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from rich import box
 from rich.console import Console
@@ -43,6 +48,49 @@ def percentile(data: list[float], pct: float) -> float:
     if c < len(data):
         return data[f] + (k - f) * (data[c] - data[f])
     return data[f]
+
+
+def benchmark_startup(iterations: int = 10) -> dict[str, float]:
+    env = dict(os.environ, PYTHONPATH=str(KNOWLEDGE_DIR.parent.parent))
+    latencies = []
+    for _ in range(iterations):
+        result = subprocess.run(
+            [sys.executable, "-c", "import time; t=time.perf_counter(); import aie.assistant; print((time.perf_counter()-t)*1000)"],
+            capture_output=True, text=True, check=True, env=env, timeout=10,
+        )
+        latencies.append(float(result.stdout))
+    latencies.sort()
+    return {"count": iterations, "min": latencies[0], "mean": sum(latencies) / iterations,
+            "p50": percentile(latencies, .50), "p95": percentile(latencies, .95),
+            "p99": percentile(latencies, .99), "max": latencies[-1]}
+
+
+def benchmark_fts_search(iterations: int = 200) -> dict[str, float]:
+    from aie.knowledge_db import init_db, search_knowledge_db, close_knowledge_db_connections
+
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "benchmark.db"
+        conn = init_db(path)
+        try:
+            conn.executemany("INSERT INTO docs VALUES (?, ?, ?, ?)", (
+                (f"tool{i}", f"Configure device{i} with this manual", "mandb", f"man:tool{i}(1)")
+                for i in range(8000)
+            ))
+            conn.commit()
+        finally:
+            conn.close()
+        latencies = []
+        try:
+            for i in range(iterations):
+                start = time.perf_counter()
+                assert search_knowledge_db(f"device{i}", db_path=path)
+                latencies.append((time.perf_counter() - start) * 1000)
+        finally:
+            close_knowledge_db_connections()
+    latencies.sort()
+    return {"count": iterations, "min": latencies[0], "mean": sum(latencies) / iterations,
+            "p50": percentile(latencies, .50), "p95": percentile(latencies, .95),
+            "p99": percentile(latencies, .99), "max": latencies[-1]}
 
 
 def benchmark_safety_gate(iterations: int = 1000) -> dict[str, float]:
@@ -255,6 +303,8 @@ def main():
     table.add_column("Status", justify="center")
 
     benchmarks = [
+        ("Cold assistant import", benchmark_startup(), 60.0, "ms"),
+        ("FTS5 MMAP (8k synthetic docs)", benchmark_fts_search(), 1.0, "ms"),
         ("Safety Gate (evaluate_argv)", benchmark_safety_gate(), 0.5, "µs/sub-ms"),
         ("Intent Classifier (detect_intent)", benchmark_intent_classifier(), 2.0, "ms"),
         ("Local RAG Search (cached sparse)", benchmark_rag_search(), 5.0, "ms"),
@@ -279,7 +329,7 @@ def main():
         )
 
     console.print(table)
-    console.print("[dim]All non-LLM paths are strictly bounded, sub-millisecond to low-millisecond determinism.[/dim]\n")
+    console.print("[dim]Budgets are measured on this host. Synthetic FTS results do not predict full-corpus latency.[/dim]\n")
 
 
 if __name__ == "__main__":
