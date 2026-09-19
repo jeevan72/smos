@@ -56,14 +56,25 @@ fi
 echo "simplemode" > /etc/hostname
 echo "[✓] Hostname set to: simplemode"
 
-# Install the SiMod application icon for desktop launchers and system menus.
-if [ -f "${PROJECT_DIR}/debian/branding/icons/simplemode.svg" ]; then
+# Install the SiMod application icon for desktop launchers and system menus across all standard sizes.
+if [ -d "${PROJECT_DIR}/debian/branding/icons/hicolor" ]; then
+    cp -r "${PROJECT_DIR}/debian/branding/icons/hicolor"/* /usr/share/icons/hicolor/
+    if [ -d "${PROJECT_DIR}/debian/branding/icons/simod" ]; then
+        mkdir -p /usr/share/icons/simod
+        cp -r "${PROJECT_DIR}/debian/branding/icons/simod"/* /usr/share/icons/simod/
+        gtk-update-icon-cache -f -t /usr/share/icons/simod >/dev/null 2>&1 || true
+    fi
+    install -Dm644 "${PROJECT_DIR}/debian/branding/icons/simplemode.png" /usr/share/pixmaps/simplemode.png
+    gtk-update-icon-cache -f -t /usr/share/icons/hicolor >/dev/null 2>&1 || true
+    echo "[✓] SiMod icon suite (16x16 to 512x512, scalable, symbolic) installed"
+elif [ -f "${PROJECT_DIR}/debian/branding/icons/simplemode.svg" ]; then
     install -Dm644 "${PROJECT_DIR}/debian/branding/icons/simplemode.svg" \
         /usr/share/icons/hicolor/scalable/apps/simplemode.svg
     install -Dm644 "${PROJECT_DIR}/debian/branding/icons/simplemode-white.svg" \
         /usr/share/icons/hicolor/scalable/apps/simplemode-white.svg
     install -Dm644 "${PROJECT_DIR}/debian/branding/icons/simplemode.png" \
         /usr/share/pixmaps/simplemode.png
+    gtk-update-icon-cache -f -t /usr/share/icons/hicolor >/dev/null 2>&1 || true
     echo "[✓] SiMod logo installed"
 fi
 

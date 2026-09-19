@@ -89,6 +89,14 @@ printf 'SimpleMode OS 1.0\n' > /etc/issue.net
 printf 'Welcome to SimpleMode OS 1.0\n' > /etc/motd
 
 # System icon theme, login/startup artwork, and legacy Ubuntu logo lookups.
+if [ -d "${SCRIPT_DIR}/icons/hicolor" ]; then
+    cp -r "${SCRIPT_DIR}/icons/hicolor"/* /usr/share/icons/hicolor/
+fi
+if [ -d "${SCRIPT_DIR}/icons/simod" ]; then
+    mkdir -p /usr/share/icons/simod
+    cp -r "${SCRIPT_DIR}/icons/simod"/* /usr/share/icons/simod/
+    gtk-update-icon-cache -f -t /usr/share/icons/simod >/dev/null 2>&1 || true
+fi
 replace "${BLACK}" /usr/share/icons/hicolor/scalable/apps/simplemode.svg
 replace "${WHITE}" /usr/share/icons/hicolor/scalable/apps/simplemode-white.svg
 replace "${PNG}" /usr/share/pixmaps/simplemode.png
