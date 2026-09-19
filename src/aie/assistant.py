@@ -638,6 +638,7 @@ class SimpleModeAssistant:
         action_confirm_fn: Callable[[str], str] | None = None,
         action_runner: Callable[[tuple[str, ...]], int] | None = None,
         enable_profiling: bool = False,
+        show_time: bool = True,
         stream: bool = True,
         knowledge_db_path: Path | str | None = None,
         use_knowledge_db: bool = True,
@@ -648,6 +649,7 @@ class SimpleModeAssistant:
         self.knowledge_dir = knowledge_dir
         self.mode = mode
         self.enable_profiling = enable_profiling
+        self.show_time = show_time
         self.stream = stream
         self.history: list[dict[str, object]] = []
         self.confirm_fn = confirm_fn or (lambda prompt: Prompt.ask(prompt, choices=["y", "n"], default="y"))
@@ -782,6 +784,17 @@ class SimpleModeAssistant:
         table.add_row("[bold]Total Execution Time[/]", f"[bold]{total:.2f} ms[/]")
         console.print(table)
 
+    def _show_time_taken(self, total_ms: float) -> None:
+        if not getattr(self, "show_time", True):
+            return
+        if os.getenv("AIE_SHOW_TIME", "1") == "0":
+            return
+        if total_ms < 1000:
+            time_str = f"{total_ms:.0f} ms" if total_ms >= 1 else f"{total_ms:.2f} ms"
+        else:
+            time_str = f"{total_ms / 1000:.2f} s"
+        console.print(f"[dim]⚡ Time taken: {time_str}[/dim]")
+
     def process(self, user_input: str, extra_context: str = "", session: Session | None = None) -> bool:
         t0 = time.perf_counter()
         original = user_input.strip()
@@ -852,6 +865,8 @@ class SimpleModeAssistant:
             turn["profile"] = profile
             if self.enable_profiling:
                 self._show_profile(profile)
+            else:
+                self._show_time_taken(profile["total_ms"])
             self.history.append(turn)
             if session is not None:
                 session.add_user_message(original)
@@ -902,6 +917,8 @@ class SimpleModeAssistant:
                 turn["profile"] = profile
                 if self.enable_profiling:
                     self._show_profile(profile)
+                else:
+                    self._show_time_taken(profile["total_ms"])
                 self.history.append(turn)
                 if session is not None:
                     session.add_user_message(original)
@@ -1021,6 +1038,8 @@ class SimpleModeAssistant:
         turn["profile"] = profile
         if self.enable_profiling:
             self._show_profile(profile)
+        else:
+            self._show_time_taken(profile["total_ms"])
 
         self.history.append(turn)
         return True
@@ -1288,6 +1307,7 @@ def main():
     parser.add_argument("--ask", metavar="QUESTION", help="Answer one question and exit")
     parser.add_argument("--no-stream", action="store_true", help="Disable live token streaming")
     parser.add_argument("--profile", action="store_true", help="Display execution latency breakdown across processing stages")
+    parser.add_argument("--no-time", action="store_true", help="Do not display the elapsed execution time at the end")
     parser.add_argument("--debug", action="store_true", help="Show diagnostic logging")
     parser.add_argument("query", nargs="*", help="Optional question or command to run directly")
     args = parser.parse_args()
@@ -1514,6 +1534,7 @@ def main():
                 knowledge_dir="",
                 mode=effective_mode,
                 enable_profiling=args.profile,
+                show_time=not args.no_time,
                 stream=not args.no_stream,
             )
             assistant.process(query_text)
@@ -1573,6 +1594,7 @@ def main():
             provider=provider,
             rag_knowledge_dirs=rag_dirs,
             enable_profiling=args.profile,
+            show_time=not args.no_time,
             stream=not args.no_stream,
             knowledge_db_path=effective_db,
             use_knowledge_db=not args.no_knowledge_db,
