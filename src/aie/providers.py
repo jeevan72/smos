@@ -107,6 +107,7 @@ class OllamaHTTPProvider:
         num_predict: int | None = None,
         code_num_predict: int | None = None,
         keep_alive: str | int | None = None,
+        num_ctx: int | None = None,
     ) -> None:
         self.model = model
         self.host = (host or os.getenv("OLLAMA_HOST") or DEFAULT_HOST).rstrip("/")
@@ -115,7 +116,14 @@ class OllamaHTTPProvider:
         self.code_num_predict = int(code_num_predict if code_num_predict is not None else os.getenv("AIE_CODE_NUM_PREDICT", "128"))
         if self.num_predict < 1 or self.code_num_predict < 1:
             raise ValueError("Generation token limits must be positive")
-        self.keep_alive = keep_alive if keep_alive is not None else os.getenv("AIE_KEEP_ALIVE", "5m")
+        raw_keep_alive = keep_alive if keep_alive is not None else os.getenv("AIE_KEEP_ALIVE", "5m")
+        if isinstance(raw_keep_alive, str) and (raw_keep_alive.isdigit() or (raw_keep_alive.startswith("-") and raw_keep_alive[1:].isdigit())):
+            self.keep_alive: str | int = int(raw_keep_alive)
+        else:
+            self.keep_alive = raw_keep_alive
+        self.num_ctx = int(num_ctx if num_ctx is not None else os.getenv("AIE_NUM_CTX", "2048"))
+        if self.num_ctx < 1:
+            raise ValueError("Context window must be positive")
 
     def _build_request(self, prompt: str, stream: bool = False, mode: str = "beginner") -> urllib.request.Request:
         url = f"{self.host}/api/generate"
@@ -128,6 +136,7 @@ class OllamaHTTPProvider:
             "options": {
                 "temperature": 0.2,
                 "num_predict": self.code_num_predict if mode == "code" else self.num_predict,
+                "num_ctx": self.num_ctx,
             },
         }
         data = json.dumps(payload).encode("utf-8")
