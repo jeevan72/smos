@@ -37,3 +37,7 @@ test_whiptail.sh
 native/smos-fetch-bin
 native/aie-native
 *.so
+
+# Rust Build Artifacts
+target/
+crates/**/target/

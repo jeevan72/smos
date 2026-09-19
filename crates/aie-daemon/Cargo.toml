@@ -1,0 +1,8 @@
+[package]
+name = "aie-daemon"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "aie-daemon"
+path = "src/main.rs"
