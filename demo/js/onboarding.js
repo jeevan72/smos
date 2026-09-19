@@ -28,7 +28,7 @@ const Onboarding = (() => {
 
                     <!-- Step 0: Welcome -->
                     <div class="wizard-step" data-step="welcome">
-                        <div class="wizard-logo">🐧</div>
+                        <div class="wizard-logo"><img src="branding/simod-white.svg" alt="SiMod logo"></div>
                         <h1>Welcome to SimpleMode OS</h1>
                         <p class="subtitle">Your personalized Linux experience starts here.<br>Let's set up your perfect desktop in just 2 steps.</p>
                         <div class="wizard-actions" style="justify-content: center;">

@@ -3,7 +3,7 @@
 ## Phase 1 ✅ (Implemented — Demo Ready)
 
 ### 1. OS Customization & Branding (Cubic)
-- ✅ Deep branding removal (Replaced "Ubuntu" with "SMOS" in `os-release` and GRUB bootloader)
+- ✅ Ubuntu-based SimpleMode branding in `os-release`, GRUB, and the first-boot flow
 - ✅ Pre-installed applications & tools (via `chroot-setup.sh`)
 - ✅ Automated ISO generation scripts
 
@@ -30,7 +30,7 @@
 - ✅ Pre-installed **Linutil** (Chris Titus Tech's Rust toolbox) in the ISO and dev setup
 - ✅ Pre-installed release binary with checksum verification
 - 🚧 Dedicated **SimpleMode tab** in the Linutil catalog (planned as an upstream contribution)
-- 🚧 Assistant + interceptor integration for the `toolbox` / `linutil` keyword
+- ✅ Assistant + interceptor integration for the `toolbox` / `linutil` keyword
 - 🔄 Track Linutil releases and bump the pinned binary version in `chroot-setup.sh`/`setup.sh`
 - 🚀 Build Linutil from source in the image (offline, reproducible) instead of downloading the release binary
 
@@ -43,11 +43,12 @@
 
 ### 2. Graphical UX (The Wizard)
 - ✅ GTK4 first-boot app with experience modes, Windows/macOS/Linux-inspired layout presets, and software selection.
+- ✅ **SimpleMode Hub**: one graphical surface for curated applications, mode/layout settings, and help.
 - ✅ Terminal `whiptail` wizard retained as a recovery and headless fallback.
-- 🔄 Add richer desktop previews and support for additional desktop environments.
+- ✅ Add richer desktop previews and a high-contrast accessibility control.
 
 ### 3. Complete Immersion (Branding)
-- **Plymouth Boot Splash**: Design and inject a custom SMOS loading screen to replace the Ubuntu spinning circle.
+- ✅ **Plymouth Boot Splash**: SiMod loading screen replaces the Ubuntu spinner after firmware control passes to the OS.
 - **Custom Installer**: Integrate Calamares with SMOS branding to replace the default Ubiquity installer.
 
 ### 4. Automated Build Pipeline
@@ -55,16 +56,23 @@
 
 ---
 
-## Phase 3 🚀 (AI & Advanced Features)
+## Phase 3 🔄 (AI & Advanced Features)
 
 ### 1. Hybrid AI Architecture (Smart Router)
-- Route simple terminal queries through the traditional ML engine (Zero latency).
+- ✅ Route common help requests through a local TF-IDF intent classifier and reviewed knowledge retrieval.
 - Route complex queries ("Explain Linux permissions") to a Local LLM.
 
 ### 2. Local LLM Integration
-- Integrate Qwen2.5 (1.5B) or Phi-3 Mini locally via `llama.cpp`.
-- Enable the terminal assistant to dynamically rewrite documentation into beginner-friendly explanations.
+- ✅ Optional local Ollama provider added; the reviewed offline knowledge provider remains the default.
+- 🔄 Test Qwen2.5 (1.5B) or Phi-3 Mini on the target hardware and define response-quality limits.
+- 🔄 Enable the terminal assistant to dynamically rewrite documentation into beginner-friendly explanations after local-model evaluation.
 
 ### 3. Voice Commands
 - Speech-to-Text using Vosk or Whisper Small.
 - Full Voice Assistant workflow: Speech → Intent Detection → Action Execution → Text-to-Speech.
+
+---
+
+## Future Distribution Port
+
+The current reference build is Ubuntu-based. A future Arch edition must use an `archiso` image profile and a Pacman package backend; see [future-arch.md](future-arch.md) for the scoped migration plan.

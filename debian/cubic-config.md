@@ -32,6 +32,11 @@ cp /path/to/debian/branding/os-release /etc/os-release
 
 # Set hostname
 echo "simplemode" > /etc/hostname
+
+# Replace the base image's terminal login banners
+printf 'SimpleMode OS 1.0 \n \l\n' > /etc/issue
+printf 'SimpleMode OS 1.0\n' > /etc/issue.net
+printf 'Welcome to SimpleMode OS 1.0\n' > /etc/motd
 ```
 
 ### Install Packages
@@ -63,9 +68,9 @@ EOF
 glib-compile-schemas /usr/share/glib-2.0/schemas/
 ```
 
-> **Note:** The Plymouth boot-splash theme referenced below is not part of
-> this prototype yet (see `docs/roadmap.md`, Phase 2). The `debian/branding/plymouth`
-> directory does not exist yet — skip this section until the theme is added.
+> **Note:** The SiMod Plymouth theme is included in
+> `debian/branding/plymouth/simplemode` and is installed automatically by
+> `chroot-setup.sh`.
 
 ### Install Boot Splash
 

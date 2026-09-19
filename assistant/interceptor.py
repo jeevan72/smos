@@ -4,12 +4,15 @@ import shlex
 import shutil
 import subprocess
 import sys
-import time
 
-# Mapping from recognized command keywords to the actual command(s) to run.
-# Keys are single words with no spaces (so Levenshtein matching stays sane),
-# and we only auto-execute commands that are SAFE to run non-interactively.
-# Anything requiring interactivity (install) goes through its own handler.
+try:
+    from .safety import SafetyLevel, evaluate_argv
+except ImportError:  # The interceptor is also executed directly from Bash.
+    from safety import SafetyLevel, evaluate_argv
+
+# Mapping from recognized command keywords to suggested commands. The hook is a
+# command-not-found helper only: it never executes a suggestion or escalates
+# beyond the permissions of the user's current shell.
 SAFE_COMMANDS = {
     "wifi": ["nmcli", "device", "wifi", "list"],
     "wlan": ["nmcli", "device", "wifi", "list"],
@@ -18,6 +21,8 @@ SAFE_COMMANDS = {
     "file": ["nautilus"],
     "clear": ["clear"],
     "help": ["simplemode-assistant"],
+    "toolbox": ["linutil"],
+    "linutil": ["linutil"],
 }
 
 CONFIRM_COMMANDS = {
@@ -200,6 +205,13 @@ def run_interactive_install(operation: str, cmd_args):
             idx = int(choice) - 1
             if 0 <= idx < len(options):
                 exec_argv = options[idx]["argv"]
+                decision = evaluate_argv(exec_argv)
+                if decision.level is SafetyLevel.BLOCK:
+                    print(f"\033[1;31m[!] {decision.explanation}\033[0m")
+                    sys.exit(126)
+                if decision.level is SafetyLevel.CONFIRM and not confirm_command(exec_argv):
+                    print("\033[1;31mCancelled.\033[0m")
+                    sys.exit(130)
                 print(f"\n\033[1;32mExecuting: {shlex.join(exec_argv)}\033[0m\n")
                 res = subprocess.run(exec_argv)
                 sys.exit(res.returncode)
@@ -212,7 +224,8 @@ def run_interactive_install(operation: str, cmd_args):
             sys.exit(130)
 
 
-def confirm_command(exec_argv: list[str], input_fn=input) -> bool:
+def confirm_command(exec_argv: list[str], input_fn=None) -> bool:
+    input_fn = input if input_fn is None else input_fn
     try:
         answer = input_fn(f"\nConfirm execution of '{shlex.join(exec_argv)}'? [y/N] ").strip().lower()
     except (EOFError, KeyboardInterrupt):
@@ -235,9 +248,13 @@ def main():
         print(f"bash: {cmd_name}: command not found")
         sys.exit(127)
 
-    # Interactive package management
+    # Package management belongs to AIE, whose confirmation gate fails closed.
     if corrected_name in INSTALL_COMMANDS:
-        run_interactive_install(corrected_name, cmd_args)
+        if len(cmd_args) == 1 and re.fullmatch(r"[A-Za-z0-9._+-]+", cmd_args[0]):
+            print(f"Try: aie {corrected_name} {cmd_args[0]}")
+        else:
+            print(f"Try: aie {corrected_name} <package-name>")
+        sys.exit(127)
 
     # update / upgrade are handled (typo-corrected) but NOT auto-executed:
     # running "sudo apt upgrade -y" with zero confirmation is a bad default.
@@ -261,27 +278,12 @@ def main():
 
     print(f"\n\033[1;33m[!] Command not found: '{cmd_name}'\033[0m")
     print(f"\033[1;32m[+] Did you mean: '{shlex.join(exec_argv)}'?\033[0m")
-    if corrected_name in CONFIRM_COMMANDS:
-        if not confirm_command(exec_argv):
-            print("\033[1;31mCancelled.\033[0m")
-            sys.exit(130)
-    else:
-        print("\033[1;36mPress Ctrl+C to cancel...\033[0m")
-        try:
-            for i in range(3, 0, -1):
-                print(f"Executing in {i} seconds...", end="\r", flush=True)
-                time.sleep(1)
-        except KeyboardInterrupt:
-            print("\n\033[1;31mCancelled.\033[0m")
-            sys.exit(130)
-
-    print("\n\033[1;32mExecuting...\033[0m\n")
-    try:
-        res = subprocess.run(exec_argv)
-    except (OSError, subprocess.SubprocessError):
-        print(f"\033[1;31m[!] Could not run: {shlex.join(exec_argv)}\033[0m")
-        sys.exit(127)
-    sys.exit(res.returncode)
+    decision = evaluate_argv(exec_argv)
+    if decision.level is SafetyLevel.BLOCK:
+        print(f"\033[1;31m[!] {decision.explanation}\033[0m")
+        sys.exit(126)
+    print(f"\033[1;36m[+] Run it yourself: {shlex.join(exec_argv)}\033[0m")
+    sys.exit(127)
 
 
 if __name__ == "__main__":

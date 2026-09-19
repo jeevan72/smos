@@ -46,7 +46,7 @@ welcome_screen() {
         --msgbox "\
     ╔═══════════════════════════════════════╗
     ║                                       ║
-    ║     🐧  Welcome to SimpleMode OS      ║
+    ║     SiMod  Welcome to SimpleMode OS   ║
     ║                                       ║
     ║   Your Personalized Linux Experience  ║
     ║                                       ║
@@ -114,7 +114,7 @@ confirm_selection() {
     case "$DESKTOP_STYLE" in
         windows) STYLE_DISPLAY="🪟 Windows Style";;
         macos)   STYLE_DISPLAY="🍎 macOS Style";;
-        linux)   STYLE_DISPLAY="🐧 Linux Style";;
+        linux)   STYLE_DISPLAY="SiMod Linux Style";;
         *) return 1;;
     esac
 

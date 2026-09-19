@@ -32,6 +32,7 @@
     color: white; font-size: 1.2rem; cursor: pointer; display: flex;
     align-items: center; justify-content: center; transition: all var(--transition-base);
 }
+.start-btn img { width: 24px; height: 26px; object-fit: contain; }
 .start-btn:hover { transform: scale(1.1); box-shadow: var(--shadow-glow); }
 
 [data-mode="elder"] .start-btn { width: 56px; height: 56px; font-size: 1.6rem; }
@@ -56,7 +57,7 @@
 /* ---- macOS Style ---- */
 [data-style="macos"] .taskbar-bottom { display: none; }
 [data-style="macos"] .menubar-top { display: flex; }
-[data-style="macos"] .dock-bottom { display: flex; }
+[data-style="macos"] .dock-bottom { display: none; }
 [data-style="macos"] .topbar-gnome { display: none; }
 
 .menubar-top {
@@ -67,7 +68,8 @@
     font-size: var(--text-xs); color: var(--text-secondary);
 }
 
-.menubar-logo { font-weight: 700; font-size: var(--text-sm); color: var(--text-primary); }
+.menubar-logo { display: inline-flex; align-items: center; gap: 7px; font-weight: 700; font-size: var(--text-sm); color: var(--text-primary); cursor: pointer; }
+.menubar-logo img { width: 18px; height: 20px; object-fit: contain; }
 
 .dock-bottom {
     display: none; position: absolute; bottom: var(--space-2); left: 50%;
@@ -75,6 +77,76 @@
     background: rgba(255,255,255,0.1); backdrop-filter: blur(20px);
     border: 1px solid rgba(255,255,255,0.15); border-radius: var(--radius-xl);
     z-index: 10; gap: var(--space-2); align-items: flex-end;
+}
+
+/* ---- Centered Pinned Apps ---- */
+.center-app-dock {
+    position: absolute;
+    z-index: 5;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -42%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-4);
+    width: min(92vw, 760px);
+    animation: fadeInScale 0.45s ease both;
+}
+
+.center-app-dock h1 {
+    color: rgba(255, 255, 255, 0.92);
+    font-size: clamp(2rem, 5vw, 4.25rem);
+    font-weight: 300;
+    letter-spacing: 0.14em;
+    line-height: 1;
+    text-transform: uppercase;
+    text-align: center;
+    text-shadow: 0 2px 14px rgba(0, 0, 0, 0.28);
+}
+
+.pinned-apps {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    max-width: 100%;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: var(--radius-md);
+    background: rgba(255, 255, 255, 0.12);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.18);
+}
+
+.pinned-apps .dock-icon {
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.pinned-apps .dock-icon:hover,
+.pinned-apps .dock-icon:focus-visible {
+    background: rgba(255, 255, 255, 0.2);
+    outline: none;
+}
+
+.pinned-apps .dock-add {
+    background: rgba(255, 255, 255, 0.04);
+    color: rgba(255, 255, 255, 0.9);
+    font-size: 2.4rem;
+    font-weight: 300;
+}
+
+[data-mode="elder"] .center-app-dock { gap: var(--space-6); }
+[data-mode="elder"] .center-app-dock h1 { font-size: clamp(2.5rem, 6vw, 5rem); }
+[data-mode="elder"] .pinned-apps { padding: var(--space-4); gap: var(--space-3); }
+
+@media (max-width: 600px) {
+    .center-app-dock { transform: translate(-50%, -35%); }
+    .center-app-dock h1 { letter-spacing: 0.08em; }
+    .pinned-apps { gap: var(--space-1); padding: var(--space-2); }
+    .pinned-apps .dock-icon { width: 42px; height: 42px; font-size: 1.3rem; }
 }
 
 .dock-icon {

@@ -1,14 +1,14 @@
 # SimpleMode OS
 
-> An adaptive, user-friendly Linux distribution with intelligent onboarding, customizable desktop styles, and a built-in AI assistant.
+> An Ubuntu-based, adaptive Linux distribution with intelligent onboarding, a beginner-friendly hub, customizable desktop styles, and an offline-first AI assistant.
 
 ![Phase](https://img.shields.io/badge/Phase-1%20(Prototype)-blue)
-![Platform](https://img.shields.io/badge/Platform-Ubuntu%2024.04-orange)
+![Platform](https://img.shields.io/badge/Platform-SimpleMode%20OS-orange)
 ![License](https://img.shields.io/badge/License-MIT-green)
 
 ## 🎯 Overview
 
-SimpleMode OS is a customized Ubuntu-based operating system (built with **Cubic**) that adapts its interface based on user expertise level. It features:
+SimpleMode OS is a customized **Ubuntu-based** operating system (built with **Cubic**) that adapts its interface based on user expertise level. It features:
 
 - **Adaptive Onboarding** — GTK4 first-boot setup for mode, layout, and software, with a terminal wizard fallback
 - **3 User Modes** — Elder (large icons, high contrast), Beginner (simplified with help), Advanced (full Linux)
@@ -17,6 +17,10 @@ SimpleMode OS is a customized Ubuntu-based operating system (built with **Cubic*
 - **Built-in System Toolbox** — Pre-installed [Linutil](https://github.com/ChrisTitusTech/linutil) (Chris Titus Tech's Rust toolbox) for system setup and maintenance
 - **Built-in Terminal Assistant** — Local chat-based help with confidence-aware knowledge retrieval
 - **Smart Typo Suggestions** — Conservative Levenshtein/RapidFuzz suggestions with confirmation
+- **Local OCR** — Extract text from images with Tesseract OCR, entirely on-device
+- **SimpleMode Hub** — One graphical place for curated applications, desktop preferences, and help
+- **On-demand local RAG** — Retrieves reviewed Linux and distro documentation only when a question needs it; no background service or vector database
+- **Compact Qwen by default** — Local Qwen 3.5 reasoning over retrieved guidance, with an explicit offline fallback
 - **PageTree Knowledge System** — Keyword-mapped documentation (no LLM required)
 
 ## 🚀 One-command install
@@ -63,10 +67,17 @@ Or any of these individually:
 simplemode-onboarding   # GTK graphical setup
 simplemode-wizard       # Terminal wizard fallback
 simplemode-assistant    # Knowledge base + typo assistant
+aie hello               # Ask the AI assistant one question
+ocr ~/Pictures/receipt.png      # Extract text from an image anywhere in the system
+simplemode-center       # Applications, settings, and help hub
 linutil                 # System toolbox
 ```
 
 `simplemode` is the smart entry point — it launches the wizard if you haven't configured yet, otherwise drops you into the assistant. You can also launch **SimpleMode setup** from the application menu.
+
+Use `aie`, not `/aie`: the leading `/` means “look for a file at the filesystem root,” while `aie` runs the installed command from your PATH.
+
+See the [AIE user manual](docs/aie-user-manual.md) for examples, offline mode, and custom local knowledge.
 
 ### Developer checkout
 
@@ -125,7 +136,7 @@ When an end-user installs and boots SimpleMode OS, everything works automaticall
 - **System Toolbox**: `linutil` is pre-installed — a terminal toolbox with hundreds of tasks for app installs, system optimization, and maintenance.
 - **Smart Terminal**: If the user opens a terminal and types a bad command (e.g., `updat` or `instal vlc`), the OS suggests a correction. Read-only corrections use a 3-second countdown; destructive actions such as reboot, shutdown, or autoremove require explicit confirmation.
 - **Safer Assistant Queries**: Ordinary questions are not treated as commands, typo suggestions can be declined, and uncertain knowledge matches are shown as choices instead of confident answers.
-- **AI Assistant**: The user can type `help` at any time in the terminal to invoke the adaptive chat assistant, which has local knowledge about WiFi, Printers, Permissions, Updates, and more.
+- **AI Assistant**: The user can type `help` at any time in the terminal to invoke the adaptive chat assistant. It uses the compact local Qwen 3.5 model with retrieved WiFi, printer, permissions, update, and distro guidance. For troubleshooting it adds only safe, live diagnostic facts; it never executes a repair without confirmation.
 
 ## 📁 Project Structure
 
@@ -141,7 +152,9 @@ simplemode-os/
 ├── chroot-setup.sh             # Runs inside Cubic chroot
 │
 ├── assistant/
-│   ├── assistant.py            # Python terminal assistant (Rich TUI)
+│   ├── assistant.py            # Python terminal assistant (Rich TUI + RAG router)
+│   ├── rag.py                  # In-process, on-demand local documentation retrieval
+│   ├── system_context.py        # Allow-listed read-only troubleshooting facts
 │   └── interceptor.py          # Bash command_not_found_handle typo engine
 │
 ├── knowledge/                  # PageTree knowledge base
@@ -152,6 +165,7 @@ simplemode-os/
 │   ├── software.md             # Software management
 │   ├── permissions.md          # File permissions
 │   ├── files.md                # File management
+│   ├── qwen.md                 # Local AI model guide
 │   └── terminal.md             # Terminal basics
 │
 ├── debian/                     # Cubic customization files
@@ -175,24 +189,62 @@ User Question
      ↓
 Typo Fix (Levenshtein + RapidFuzz)
      ↓
-Intent Detection (Keyword Matching)
+Intent Detection (TF-IDF + explicit routes)
      ↓
-PageTree Knowledge Lookup
+RAG Router ──→ local documentation retrieval (when needed)
+     │
+     └──────→ read-only live system facts (troubleshooting only)
      ↓
-Adaptive Response (mode-aware)
+Qwen 3.5 → Adaptive Response (mode-aware)
 ```
+
+### Local RAG and compact Qwen
+
+The assistant does not keep an AI service running. Each request builds a small in-memory index of local Markdown, text, and reStructuredText files, retrieves the most relevant sections, asks the local model to reason only from those sections, then exits with the assistant.
+
+Install the model once on a machine that will use AI responses:
+
+```bash
+ollama pull qwen3.5:0.8b
+```
+
+`simplemode-assistant` uses the compact 1.0 GB `qwen3.5:0.8b` model with a 256K context window by default. Use `--provider offline` for reviewed-document-only responses. You can also add your operating system's documentation without modifying the project:
+
+```bash
+simplemode-assistant --rag-knowledge /etc/aie/knowledge
+```
+
+For a single non-interactive request, use `--ask`:
+
+```bash
+simplemode-assistant --ask "How do I connect to Wi-Fi?"
+```
+
+The short form is equivalent:
+
+```bash
+aie "How do I connect to Wi-Fi?"
+```
+
+If Ollama is unavailable, keep the same command but use reviewed local documents only:
+
+```bash
+AIE_PROVIDER=offline aie "How do I connect to Wi-Fi?"
+```
+
+`/etc/aie/knowledge` is discovered automatically when it exists. Use subfolders such as `distro/`, `commands/`, `packages/`, `networking/`, `troubleshooting/`, and `policies/`; they are indexed only for the request being answered.
 
 ## 📋 Development Roadmap
 
 | Phase | Features | Status |
 |-------|----------|--------|
 | Phase 1 | Onboarding, Adaptive UI, Typo Fix, PageTree, Assistant | ✅ Done |
-| Phase 2 | Intent Classification (TF-IDF), Action Engine, Voice | 🔄 Next |
-| Phase 3 | Local LLM (Qwen2.5/Phi-3), Enhanced Responses | 🚀 Planned |
-| Phase 4 | Hybrid AI (Smart Router), Query Optimization | 🚀 Planned |
-| Phase 5 | Full RAG, User Learning Engine, Voice Assistant | 🚀 Future |
+| Phase 2 | Hub, TF-IDF intent classifier, command safety policy | ✅ Done |
+| Phase 3 | Optional local LLM (Ollama), enhanced responses | 🔄 Started |
+| Phase 4 | Hybrid AI (smart router), query optimization | 🚀 Planned |
+| Phase 5 | On-demand local RAG, User Learning Engine, Voice Assistant | 🔄 Started |
 
-See [docs/roadmap.md](docs/roadmap.md) for detailed breakdown.
+See [docs/roadmap.md](docs/roadmap.md) for detailed breakdown, [docs/evaluation.md](docs/evaluation.md) for the user-study plan, and [docs/future-arch.md](docs/future-arch.md) for the future Arch-based port.
 
 ## 🧪 Testing
 

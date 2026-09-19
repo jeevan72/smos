@@ -11,10 +11,27 @@ import json
 import logging
 import os
 import re
+import shutil
+import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterable
+
+try:
+    from .intents import DEFAULT_CLASSIFIER, RequestKind, classify_request
+    from .providers import AnswerProvider, DEFAULT_MODEL, ExtractiveProvider, build_provider
+    from .rag import LocalRag, RagChunk, RagRouter
+    from .system_context import SystemContextCollector, SystemFact
+    from .safety import SafetyLevel, confirm, evaluate_argv
+    from .ocr import OcrError, extract_text
+except ImportError:  # Direct execution from the installed assistant directory.
+    from intents import DEFAULT_CLASSIFIER, RequestKind, classify_request
+    from providers import AnswerProvider, DEFAULT_MODEL, ExtractiveProvider, build_provider
+    from rag import LocalRag, RagChunk, RagRouter
+    from system_context import SystemContextCollector, SystemFact
+    from safety import SafetyLevel, confirm, evaluate_argv
+    from ocr import OcrError, extract_text
 
 try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -64,6 +81,7 @@ DICTIONARY = tuple(dict.fromkeys([
     "copy", "paste", "cut", "delete", "rename", "move",
     "print", "save", "share", "send", "receive",
     "sudo", "apt", "bash", "shell", "command", "root",
+    "toolbox", "linutil",
     "chmod", "chown", "grep", "linux", "ubuntu", "debian",
 ]))
 
@@ -120,11 +138,13 @@ INTENT_TERMS = {
     "permissions": ("permission", "denied", "access", "sudo", "root", "privilege", "ownership"),
     "files": ("file", "folder", "directory", "copy", "move", "delete", "rename", "disk", "storage"),
     "terminal": ("terminal", "command", "bash", "shell", "cli", "console", "script"),
+    "toolbox": ("toolbox", "linutil", "system maintenance", "system toolbox"),
 }
 
 CONTROL_COMMANDS = {
     "quit": {"quit", "exit", "bye", "goodbye"},
     "topics": {"topics", "topic", "help", "list topics", "list topic"},
+    "commands": {"commands", "command", "aie commands", "package commands"},
 }
 
 
@@ -150,6 +170,36 @@ class SearchResult:
 class KnowledgeDiagnostic:
     level: str
     message: str
+
+
+@dataclass(frozen=True)
+class PackagePlan:
+    action: str
+    package: str
+    commands: tuple[tuple[str, ...], ...]
+
+    @property
+    def argv(self) -> tuple[str, ...]:
+        """Compatibility accessor for the one-command package plan."""
+        return self.commands[0]
+
+
+def package_plan(text: str) -> PackagePlan | None:
+    """Recognise a single safe-to-tokenise package request without using the LLM."""
+    normalized = text.strip().casefold()
+    if normalized in {"update", "upgrade", "update and upgrade"}:
+        manager = "nala" if shutil.which("nala") else "apt"
+        return PackagePlan("update and upgrade", "the system", (("sudo", manager, "update"), ("sudo", manager, "upgrade")))
+    match = re.fullmatch(r"\s*(?:sudo\s+)?(?:apt\s+)?(install|remove|uninstall|purge)\s+([A-Za-z0-9][A-Za-z0-9+._:-]*)\s*", text, re.IGNORECASE)
+    if not match:
+        return None
+    requested_action, package = match.groups()
+    action = {"install": "install", "remove": "remove", "uninstall": "remove", "purge": "purge"}[requested_action.casefold()]
+    # Nala is preferred when it already exists. Installing Nala itself must
+    # bootstrap through apt; trying to invoke an uninstalled package manager
+    # would fail before the confirmation gate can do useful work.
+    manager = "nala" if package != "nala" and shutil.which("nala") else "apt"
+    return PackagePlan(action, package, (("sudo", manager, action, package),))
 
 
 def levenshtein(a: str, b: str) -> int:
@@ -276,6 +326,8 @@ def parse_control_command(text: str) -> str | None:
         return "quit"
     if normalized in CONTROL_COMMANDS["topics"]:
         return "topics"
+    if normalized in CONTROL_COMMANDS["commands"]:
+        return "commands"
     return None
 
 
@@ -286,20 +338,17 @@ def detect_intent(text: str) -> str:
     if re.match(r"^(thanks|thank you|thx|ty|cheers)\b", normalized):
         return "thanks"
     tokens = set(tokenize(text))
-    scores = {
-        topic: sum(1 for term in terms if normalize_text(term) in tokens)
-        for topic, terms in INTENT_TERMS.items()
-    }
-    if "network" in tokens or "wifi" in tokens or "internet" in tokens or "wireless" in tokens:
+    # Keep these user-visible, high-certainty routes explicit. The TF-IDF model
+    # handles the remaining overlapping requests (such as software vs updates).
+    if tokens & {"network", "wifi", "internet", "wireless", "ethernet"}:
         return "network"
-    if "printer" in tokens or "printing" in tokens or "scanner" in tokens or "scan" in tokens:
+    if tokens & {"printer", "printing", "scanner", "scan"}:
         return "printer"
-    if "permission" in tokens or "denied" in tokens or "sudo" in tokens or "root" in tokens:
+    if tokens & {"toolbox", "linutil"}:
+        return "toolbox"
+    if tokens & {"permission", "denied", "sudo", "root", "ownership"}:
         return "permissions"
-    best_topic, best_score = max(scores.items(), key=lambda item: (item[1], item[0]))
-    if best_score == 0:
-        return "unknown"
-    return best_topic
+    return DEFAULT_CLASSIFIER.classify(text).label
 
 
 class PageTree:
@@ -403,11 +452,22 @@ def _safe_text(value: str) -> Text:
 
 
 class SimpleModeAssistant:
-    def __init__(self, knowledge_dir: str, mode: str = "beginner", confirm_fn: Callable[[str], str] | None = None):
+    def __init__(self, knowledge_dir: str, mode: str = "beginner", confirm_fn: Callable[[str], str] | None = None, provider: AnswerProvider | None = None, rag_knowledge_dirs: Iterable[str | Path] = (), system_context: SystemContextCollector | None = None, action_confirm_fn: Callable[[str], str] | None = None, action_runner: Callable[[tuple[str, ...]], int] | None = None):
         self.pagetree = PageTree(knowledge_dir)
         self.mode = mode
         self.history: list[dict[str, object]] = []
         self.confirm_fn = confirm_fn or (lambda prompt: Prompt.ask(prompt, choices=["y", "n"], default="y"))
+        self.provider = provider or build_provider()
+        knowledge_roots = (knowledge_dir, *rag_knowledge_dirs)
+        self.rag = LocalRag(knowledge_roots)
+        self.rag_router = RagRouter()
+        self.system_context = system_context or SystemContextCollector()
+        self.action_confirm_fn = action_confirm_fn or confirm
+        self.action_runner = action_runner or self._run_action
+
+    @staticmethod
+    def _run_action(argv: tuple[str, ...]) -> int:
+        return subprocess.run(argv, check=False).returncode
 
     def greet(self):
         greetings = {
@@ -449,6 +509,11 @@ class SimpleModeAssistant:
             turn["status"] = "topics"
             self.history.append(turn)
             return True
+        if control == "commands":
+            self._show_commands()
+            turn["status"] = "commands"
+            self.history.append(turn)
+            return True
 
         candidates = correction_candidates(original)
         query, corrected = self._confirm_corrections(original, candidates)
@@ -471,18 +536,75 @@ class SimpleModeAssistant:
             self.history.append(turn)
             return True
 
-        result = self.pagetree.lookup_detailed(query, intent)
-        if result is None:
-            self._show_no_match(query)
-            turn["status"] = "no_match"
-        elif result.confidence == "low":
-            self._show_ambiguous(result)
-            turn.update({"status": "ambiguous", "topic": result.topic, "confidence": result.confidence})
+        plan = package_plan(query)
+        if plan is not None:
+            self._process_package_plan(plan, turn)
+            self.history.append(turn)
+            return True
+        if classify_request(query) is RequestKind.PACKAGE_REQUEST:
+            console.print(Panel(
+                _safe_text("For safety, package actions must use exactly one package name, for example:\n\naie install cmake\n\naie purge package-name\n\nNothing has run."),
+                title="🤖 Assistant — package request",
+                border_style="yellow",
+            ))
+            turn.update({"status": "package_request_needs_clarification"})
+            self.history.append(turn)
+            return True
+
+        route = self.rag_router.route(query)
+        rag_chunks = self.rag.search(query) if route in {"rag", "system"} else ()
+        facts = self.system_context.collect(query, intent) if route == "system" else ()
+        turn.update({"route": route, "rag_sources": [str(chunk.source) for chunk in rag_chunks], "system_context": [fact.name for fact in facts]})
+
+        if rag_chunks:
+            self._show_rag_result(rag_chunks, facts, query)
+            turn.update({"status": "answer", "topic": rag_chunks[0].document, "confidence": "retrieved"})
         else:
-            self._show_result(result, query)
-            turn.update({"status": "answer", "topic": result.topic, "confidence": result.confidence, "score": result.score})
+            result = self.pagetree.lookup_detailed(query, intent)
+            if result is None:
+                if isinstance(self.provider, ExtractiveProvider):
+                    self._show_no_match(query)
+                    turn["status"] = "no_match"
+                else:
+                    self._show_model_fallback(query)
+                    turn.update({"status": "answer", "topic": "model", "confidence": "model"})
+            elif result.confidence == "low":
+                self._show_ambiguous(result)
+                turn.update({"status": "ambiguous", "topic": result.topic, "confidence": result.confidence})
+            else:
+                self._show_result(result, query)
+                turn.update({"status": "answer", "topic": result.topic, "confidence": result.confidence, "score": result.score})
         self.history.append(turn)
         return True
+
+    def _process_package_plan(self, plan: PackagePlan, turn: dict[str, object]) -> None:
+        decisions = tuple(evaluate_argv(argv) for argv in plan.commands)
+        blocked = next((decision for decision in decisions if decision.level is SafetyLevel.BLOCK), None)
+        if blocked is not None:
+            console.print(Panel(_safe_text(blocked.explanation), title="🤖 Assistant", border_style="red"))
+            turn.update({"status": "blocked", "action": plan.action, "package": plan.package})
+            return
+
+        command_text = "\n".join(f"Command: {' '.join(argv)}" for argv in plan.commands)
+        console.print(Panel(
+            _safe_text(f"I can {plan.action} {plan.package}.\n\n{command_text}\n\nNothing has run yet."),
+            title="🤖 Assistant — package plan",
+            border_style="bright_blue",
+        ))
+        answer = self.action_confirm_fn(f"Run this command? [y/N]")
+        approved = answer if isinstance(answer, bool) else str(answer).casefold() in {"y", "yes"}
+        if not approved:
+            console.print(_safe_text("Cancelled. No changes were made."))
+            turn.update({"status": "cancelled", "action": plan.action, "package": plan.package})
+            return
+        returncode = 0
+        for argv in plan.commands:
+            returncode = self.action_runner(argv)
+            if returncode != 0:
+                break
+        message = "Package command completed." if returncode == 0 else f"Package command ended with status {returncode}."
+        console.print(_safe_text(message))
+        turn.update({"status": "executed", "action": plan.action, "package": plan.package, "returncode": returncode})
 
     def _show_result(self, result: SearchResult, query: str) -> None:
         intro = {
@@ -490,11 +612,43 @@ class SimpleModeAssistant:
             "beginner": "Here is the most relevant guide:",
             "advanced": f"Topic: {result.topic} (confidence: {result.confidence})",
         }.get(self.mode, "Here is the most relevant guide:")
-        body = Group(Text.from_markup(intro + "\n\n"), Markdown(result.content))
+        try:
+            answer = self.provider.answer(query, result.content, self.mode)
+        except RuntimeError as error:
+            answer = result.content + f"\n\n> Local model unavailable: {error}"
+        body = Group(Text.from_markup(intro + "\n\n"), Markdown(answer))
         console.print(Panel(body, title=f"🤖 Assistant — {result.topic}", border_style="bright_blue", box=box.ROUNDED))
         related = self.pagetree.related_topics(result.topic, query)
         if related:
             console.print(_safe_text(f"Related topics: {', '.join(related)}"))
+
+    def _show_rag_result(self, chunks: tuple[RagChunk, ...], facts: tuple[SystemFact, ...], query: str) -> None:
+        context_parts = [f"Source: {chunk.source}\n{chunk.content}" for chunk in chunks]
+        if facts:
+            context_parts.append("Current system state (diagnostic only):\n" + "\n\n".join(f"{fact.name}:\n{fact.value}" for fact in facts))
+        context = "\n\n---\n\n".join(context_parts)
+        try:
+            answer = self.provider.answer(query, context, self.mode)
+        except RuntimeError as error:
+            answer = context + f"\n\n> Local model unavailable: {error}"
+        source_names = ", ".join(str(chunk.source) for chunk in chunks)
+        body = Group(Text.from_markup("Retrieved local guidance:\n\n"), Markdown(answer))
+        console.print(Panel(body, title="🤖 Assistant — local RAG", border_style="bright_blue", box=box.ROUNDED))
+        console.print(_safe_text(f"Sources: {source_names}"))
+
+    def _show_model_fallback(self, query: str) -> None:
+        context = (
+            "No matching local guide was found. Answer the user's general question directly, "
+            "but clearly say when you are uncertain. Do not claim to have inspected or changed the computer."
+        )
+        try:
+            answer = self.provider.answer(query, context, self.mode)
+        except RuntimeError as error:
+            self._show_no_match(query)
+            console.print(_safe_text(f"Local model unavailable: {error}"))
+            return
+        body = Group(Text.from_markup("Answer from the local Qwen model:\n\n"), Markdown(answer))
+        console.print(Panel(body, title="🤖 Assistant — Qwen", border_style="bright_blue", box=box.ROUNDED))
 
     def _show_ambiguous(self, result: SearchResult) -> None:
         choices = (result.topic,) + result.alternatives
@@ -513,15 +667,52 @@ class SimpleModeAssistant:
         console.print(table)
         console.print()
 
+    def _show_commands(self) -> None:
+        table = Table(title="AIE Commands", box=box.SIMPLE_HEAVY, border_style="bright_blue")
+        table.add_column("Command", style="bold cyan")
+        table.add_column("What it does", style="dim")
+        table.add_row("ocr <image>", "Extracts text from an image anywhere in the system")
+        table.add_row("aie install <package>", "Installs one package with Nala; asks first")
+        table.add_row("aie remove <package>", "Removes one package; asks first")
+        table.add_row("aie purge <package>", "Removes a package and its settings; asks first")
+        table.add_row("aie update", "Runs Nala update, then upgrade; asks once")
+        table.add_row("aie \"question\"", "Answers a general Linux question using Qwen and local guides")
+        table.add_row("aie ocr <image>", "Extracts text locally from an image with Tesseract OCR")
+        table.add_row("AIE_PROVIDER=offline aie \"question\"", "Uses only local guides, without Qwen")
+        console.print(table)
+        console.print(_safe_text("Every system-changing command needs explicit confirmation. Type quit to leave."))
+
 
 def main():
     parser = argparse.ArgumentParser(description="SimpleMode OS Terminal Assistant")
     parser.add_argument("--knowledge", default="knowledge", help="Path to knowledge directory")
     parser.add_argument("--mode", default="beginner", choices=["elder", "beginner", "advanced"], help="User mode")
+    parser.add_argument("--provider", default="ollama", choices=["offline", "ollama"], help="Answer provider; Ollama uses the compact local Qwen model, offline returns reviewed local knowledge")
+    parser.add_argument("--ollama-model", default=DEFAULT_MODEL, help="Local Ollama model when --provider=ollama")
+    parser.add_argument("--rag-knowledge", action="append", default=[], metavar="DIR", help="Additional local documentation directory for on-demand RAG (may be repeated)")
+    parser.add_argument("--ask", metavar="QUESTION", help="Answer one question and exit (useful for scripts and testing)")
+    parser.add_argument("--ocr-image", metavar="IMAGE", help="Extract text from one image with local Tesseract OCR")
+    parser.add_argument("--ocr-lang", default="eng", metavar="LANG", help="Tesseract language code(s), e.g. eng or eng+deu")
+    parser.add_argument("--ocr-psm", type=int, default=3, metavar="MODE", help="Tesseract page segmentation mode (0-13)")
+    parser.add_argument("command", nargs="*", metavar="COMMAND", help="Use 'ocr IMAGE' as a shortcut for --ocr-image IMAGE")
     parser.add_argument("--debug", action="store_true", help="Show diagnostic logging")
     args = parser.parse_args()
     if args.debug:
         logging.basicConfig(level=logging.DEBUG)
+
+    if args.command:
+        if args.ocr_image or args.ask or args.command[0].casefold() != "ocr" or len(args.command) != 2:
+            parser.error("use 'ocr IMAGE' by itself, or use --ocr-image IMAGE")
+        args.ocr_image = args.command[1]
+
+    if args.ocr_image:
+        try:
+            text = extract_text(args.ocr_image, language=args.ocr_lang, psm=args.ocr_psm)
+        except OcrError as error:
+            console.print(_safe_text(f"OCR unavailable: {error}"))
+            return 1
+        console.print(_safe_text(text or "No text detected."))
+        return 0
 
     knowledge_dir = args.knowledge
     if not os.path.isabs(knowledge_dir):
@@ -531,10 +722,26 @@ def main():
         return 1
 
     try:
-        assistant = SimpleModeAssistant(knowledge_dir, args.mode)
+        rag_dirs = [*args.rag_knowledge]
+        system_knowledge = Path("/etc/aie/knowledge")
+        if system_knowledge.is_dir():
+            rag_dirs.append(system_knowledge)
+        assistant = SimpleModeAssistant(knowledge_dir, args.mode, provider=build_provider(args.provider, args.ollama_model), rag_knowledge_dirs=rag_dirs)
     except (OSError, ValueError) as error:
         console.print(_safe_text(f"Error: Knowledge base is unavailable: {error}"))
         return 1
+
+    if args.ask:
+        try:
+            assistant.process(args.ask)
+        except KeyboardInterrupt:
+            console.print(Panel("Cancelled.", border_style="yellow"))
+            return 130
+        except Exception as error:
+            logger.exception("Assistant request failed")
+            console.print(_safe_text(f"I couldn't process that request: {error}"))
+            return 1
+        return 0
 
     console.rule("[bold bright_blue]SimpleMode OS — Terminal Assistant[/]")
     console.print(_safe_text(f"Mode: {args.mode} | Type topics for help | quit to exit"))

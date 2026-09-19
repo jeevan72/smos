@@ -20,7 +20,7 @@ jobs:
         run: python -m compileall -q assistant onboarding
       - name: Check shell syntax
         run: |
-          bash -n setup.sh simplemode-wizard.sh simplemode-assistant.sh run.sh chroot-setup.sh debian/welcome/welcome.sh tests/test_install.sh tests/test_generated_launchers.sh
+          bash -n setup.sh simplemode-wizard.sh simplemode-assistant.sh run.sh chroot-setup.sh debian/welcome/welcome.sh archiso/build.sh archiso/profiledef.sh tests/test_install.sh tests/test_generated_launchers.sh
           sh -n install.sh
       - name: Run installer shell tests
         run: |

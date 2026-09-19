@@ -3,7 +3,7 @@
 # SimpleMode OS — Chroot Setup Script
 # Run this INSIDE the Cubic chroot terminal.
 #
-# This script customizes the Ubuntu filesystem:
+# This script customizes the base Linux filesystem:
 #   - Applies branding (os-release, hostname)
 #   - Installs packages
 #   - Sets wallpaper
@@ -15,7 +15,7 @@ set -e
 
 echo ""
 echo "╔══════════════════════════════════════════════╗"
-echo "║  🐧 SimpleMode OS — Chroot Customization    ║"
+echo "║  SiMod · SimpleMode OS — Chroot Customization ║"
 echo "╚══════════════════════════════════════════════╝"
 echo ""
 
@@ -41,11 +41,13 @@ VERSION_ID="1.0"
 VERSION="1.0 (Adaptive)"
 VERSION_CODENAME=adaptive
 ID=simplemode
-ID_LIKE=ubuntu debian
+ID_LIKE=debian
+VARIANT="SimpleMode OS"
+VARIANT_ID=simplemode
+LOGO=simplemode
 HOME_URL="https://github.com/jeevan72/smos"
 SUPPORT_URL="https://github.com/jeevan72/smos/issues"
 BUG_REPORT_URL="https://github.com/jeevan72/smos/issues"
-UBUNTU_CODENAME=noble
 OSEOF
     echo "[✓] os-release created"
 fi
@@ -53,6 +55,41 @@ fi
 # Hostname
 echo "simplemode" > /etc/hostname
 echo "[✓] Hostname set to: simplemode"
+
+# Install the SiMod application icon for desktop launchers and system menus.
+if [ -f "${PROJECT_DIR}/debian/branding/icons/simplemode.svg" ]; then
+    install -Dm644 "${PROJECT_DIR}/debian/branding/icons/simplemode.svg" \
+        /usr/share/icons/hicolor/scalable/apps/simplemode.svg
+    install -Dm644 "${PROJECT_DIR}/debian/branding/icons/simplemode-white.svg" \
+        /usr/share/icons/hicolor/scalable/apps/simplemode-white.svg
+    install -Dm644 "${PROJECT_DIR}/debian/branding/icons/simplemode.png" \
+        /usr/share/pixmaps/simplemode.png
+    echo "[✓] SiMod logo installed"
+fi
+
+# Replace the Ubuntu spinner with the SiMod Plymouth theme during startup.
+if [ -f "${PROJECT_DIR}/debian/branding/plymouth/simplemode/simplemode.plymouth" ]; then
+    install -d /usr/share/plymouth/themes/simplemode
+    install -m 0644 "${PROJECT_DIR}/debian/branding/plymouth/simplemode/simplemode.plymouth" \
+        /usr/share/plymouth/themes/simplemode/simplemode.plymouth
+    install -m 0644 "${PROJECT_DIR}/debian/branding/plymouth/simplemode/simplemode.script" \
+        /usr/share/plymouth/themes/simplemode/simplemode.script
+    install -m 0644 "${PROJECT_DIR}/debian/branding/plymouth/simplemode/simplemode.png" \
+        /usr/share/plymouth/themes/simplemode/simplemode.png
+    install -m 0644 "${PROJECT_DIR}/debian/branding/plymouth/simplemode/simplemode-white.png" \
+        /usr/share/plymouth/themes/simplemode/simplemode-white.png
+    update-alternatives --install /usr/share/plymouth/themes/default.plymouth default.plymouth \
+        /usr/share/plymouth/themes/simplemode/simplemode.plymouth 200
+    update-alternatives --set default.plymouth /usr/share/plymouth/themes/simplemode/simplemode.plymouth
+    update-initramfs -u
+    echo "[✓] SiMod boot splash installed"
+fi
+
+# Replace the base image's terminal identity with SimpleMode OS branding.
+printf 'SimpleMode OS 1.0 \n \l\n' > /etc/issue
+printf 'SimpleMode OS 1.0\n' > /etc/issue.net
+printf 'Welcome to SimpleMode OS 1.0\n' > /etc/motd
+echo "[✓] Login banners branded as SimpleMode OS"
 
 # LSB release
 if [ -f /etc/lsb-release ]; then
@@ -86,9 +123,15 @@ fi
 
 apt update || echo "[!] apt update had some errors, continuing anyway..."
 
+# policykit-1 was renamed to polkitd in Ubuntu 26.04+
+POLKIT_PKG="policykit-1"
+if ! apt-cache show policykit-1 >/dev/null 2>&1; then
+    POLKIT_PKG="polkitd"
+fi
+
 # Core packages
 apt install -y \
-    python3 python3-pip python3-venv python3-gi gir1.2-gtk-4.0 policykit-1 \
+    python3 python3-pip python3-venv python3-gi gir1.2-gtk-4.0 "$POLKIT_PKG" \
     whiptail dialog figlet \
     firefox vlc gimp libreoffice \
     gnome-tweaks gnome-shell-extensions gnome-shell-extension-dash-to-panel gnome-shell-extension-ubuntu-dock \
@@ -98,6 +141,7 @@ apt install -y \
     gnome-accessibility-themes orca onboard \
     fonts-noto fonts-liberation \
     cups system-config-printer hplip printer-driver-all \
+    tesseract-ocr tesseract-ocr-eng \
     flatpak \
     2>/dev/null || echo "[!] Some packages may not be available"
 
@@ -128,6 +172,7 @@ mkdir -p "${SIMPLEMODE_DIR}"
 cp -r "${PROJECT_DIR}/assistant" "${SIMPLEMODE_DIR}/"
 cp -r "${PROJECT_DIR}/knowledge" "${SIMPLEMODE_DIR}/"
 cp -r "${PROJECT_DIR}/onboarding" "${SIMPLEMODE_DIR}/"
+cp "${PROJECT_DIR}/requirements.txt" "${SIMPLEMODE_DIR}/"
 cp "${PROJECT_DIR}/simplemode-assistant.sh" "${SIMPLEMODE_DIR}/"
 cp "${PROJECT_DIR}/simplemode-wizard.sh" "${SIMPLEMODE_DIR}/"
 cp "${PROJECT_DIR}/simplemode-onboarding" "${SIMPLEMODE_DIR}/"
@@ -135,7 +180,7 @@ echo "[✓] SimpleMode files copied to ${SIMPLEMODE_DIR}"
 
 # Set up Python venv for the assistant
 python3 -m venv ${SIMPLEMODE_DIR}/venv
-${SIMPLEMODE_DIR}/venv/bin/pip install -q rapidfuzz rich markdown 2>/dev/null || true
+${SIMPLEMODE_DIR}/venv/bin/pip install -q -r "${SIMPLEMODE_DIR}/requirements.txt" 2>/dev/null || true
 echo "[✓] Python environment set up"
 
 # Create launcher script in /usr/local/bin
@@ -149,6 +194,48 @@ exec /opt/simplemode/venv/bin/python /opt/simplemode/assistant/assistant.py \
     --mode "$MODE" "$@"
 LAUNCHEOF
 chmod +x /usr/local/bin/simplemode-assistant
+
+cat > /usr/local/bin/simplemode-ocr <<'OCREOF'
+#!/bin/sh
+set -e
+if [ "$#" -lt 1 ]; then
+    printf '%s\n' 'Usage: simplemode-ocr IMAGE [--ocr-lang LANG] [--ocr-psm MODE]' >&2
+    exit 2
+fi
+exec /opt/simplemode/venv/bin/python /opt/simplemode/assistant/assistant.py ocr "$@"
+OCREOF
+chmod +x /usr/local/bin/simplemode-ocr
+
+cat > /usr/local/bin/ocr <<'OCREOF'
+#!/bin/sh
+set -e
+exec /usr/local/bin/simplemode-ocr "$@"
+OCREOF
+chmod +x /usr/local/bin/ocr
+
+cat > /usr/local/bin/aie <<'AIEEOF'
+#!/bin/sh
+set -e
+MODE=$(PYTHONPATH="/opt/simplemode${PYTHONPATH:+:$PYTHONPATH}" /opt/simplemode/venv/bin/python \
+    -m onboarding.profile --user-type)
+PROVIDER="${AIE_PROVIDER:-ollama}"
+if [ "$#" -gt 0 ]; then
+    if [ "$1" = "ocr" ]; then
+        shift
+        if [ "$#" -lt 1 ]; then
+            printf '%s\n' 'Usage: aie ocr <image> [--ocr-lang LANG] [--ocr-psm MODE]' >&2
+            exit 2
+        fi
+        exec /opt/simplemode/venv/bin/python /opt/simplemode/assistant/assistant.py \
+            --knowledge /opt/simplemode/knowledge --mode "$MODE" --provider "$PROVIDER" ocr "$@"
+    fi
+    exec /opt/simplemode/venv/bin/python /opt/simplemode/assistant/assistant.py \
+        --knowledge /opt/simplemode/knowledge --mode "$MODE" --provider "$PROVIDER" --ask "$*"
+fi
+exec /opt/simplemode/venv/bin/python /opt/simplemode/assistant/assistant.py \
+    --knowledge /opt/simplemode/knowledge --mode "$MODE" --provider "$PROVIDER"
+AIEEOF
+chmod +x /usr/local/bin/aie
 
 cat > /usr/local/bin/simplemode-wizard <<'WIZEOF'
 #!/bin/bash
@@ -164,7 +251,54 @@ exec /opt/simplemode/venv/bin/python -m onboarding.app "$@"
 GUIEOF
 chmod +x /usr/local/bin/simplemode-onboarding
 
-echo "[✓] Commands installed: simplemode-assistant, simplemode-wizard, simplemode-onboarding"
+cat > /usr/local/bin/simplemode-center <<'HUBEOF'
+#!/bin/sh
+set -e
+export PYTHONPATH="/opt/simplemode:${PYTHONPATH:-}"
+exec /opt/simplemode/venv/bin/python -m onboarding.hub "$@"
+HUBEOF
+chmod +x /usr/local/bin/simplemode-center
+
+echo "[✓] Commands installed: aie, ocr, simplemode-ocr, simplemode-assistant, simplemode-wizard, simplemode-onboarding, simplemode-center"
+
+# Put the SiMod hub and setup app in the desktop application menu/dock.
+mkdir -p /usr/share/applications
+cat > /usr/share/applications/simplemode-center.desktop <<'DESKTOPEOF'
+[Desktop Entry]
+Type=Application
+Name=SimpleMode
+Comment=Applications, settings, and SimpleMode help
+Exec=/usr/local/bin/simplemode-center
+Icon=simplemode
+Terminal=false
+StartupNotify=true
+Categories=System;Settings;
+DESKTOPEOF
+cat > /usr/share/applications/simplemode-onboarding.desktop <<'DESKTOPEOF'
+[Desktop Entry]
+Type=Application
+Name=SimpleMode setup
+Comment=Choose your desktop style, accessibility mode, and software
+Exec=/usr/local/bin/simplemode-onboarding
+Icon=simplemode
+Terminal=false
+StartupNotify=true
+Categories=Settings;System;
+DESKTOPEOF
+cat > /usr/share/applications/simplemode-ocr.desktop <<'DESKTOPEOF'
+[Desktop Entry]
+Type=Application
+Name=SimpleMode OCR
+Comment=Extract text from an image with local Tesseract OCR
+Exec=/usr/local/bin/simplemode-ocr %f
+Icon=simplemode
+Terminal=true
+StartupNotify=true
+Categories=Utility;Accessibility;
+MimeType=image/png;image/jpeg;image/tiff;image/bmp;image/webp;
+Keywords=OCR;Tesseract;image;text;scan;
+DESKTOPEOF
+echo "[✓] SiMod launchers added to the application menu"
 
 # Configure command interceptor globally in /etc/bash.bashrc
 cat >> /etc/bash.bashrc <<'GLOBALBASHRC'
@@ -303,7 +437,7 @@ titlebar-font='Noto Sans Bold 11'
 button-layout='close,minimize,maximize:'
 
 [org.gnome.shell]
-favorite-apps=['linutil.desktop', 'firefox.desktop', 'org.gnome.Nautilus.desktop', 'org.gnome.Terminal.desktop', 'libreoffice-writer.desktop', 'org.gnome.Settings.desktop']
+favorite-apps=['simplemode-center.desktop', 'simplemode-onboarding.desktop', 'firefox.desktop', 'org.gnome.Nautilus.desktop', 'org.gnome.Terminal.desktop', 'libreoffice-writer.desktop', 'org.gnome.Settings.desktop']
 SCHEMAEOF
 
 glib-compile-schemas /usr/share/glib-2.0/schemas/ 2>/dev/null || true

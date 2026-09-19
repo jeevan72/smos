@@ -59,7 +59,7 @@ const Desktop = (() => {
 
             <!-- Windows Taskbar -->
             <div class="taskbar-bottom">
-                <button class="start-btn" onclick="Desktop.toggleLauncher()" title="Start Menu">🐧</button>
+                <button class="start-btn" onclick="Desktop.toggleLauncher()" title="Start Menu"><img src="branding/simod-white.svg" alt="SiMod"></button>
                 <div class="taskbar-apps">
                     ${['files', 'firefox', 'terminal', 'assistant'].map(id => {
                         const app = APPS.find(a => a.id === id);
@@ -76,19 +76,24 @@ const Desktop = (() => {
 
             <!-- macOS Menu Bar -->
             <div class="menubar-top">
-                <span class="menubar-logo" onclick="Desktop.toggleLauncher()">🐧 SimpleMode</span>
+                <span class="menubar-logo" onclick="Desktop.toggleLauncher()"><img src="branding/simod-white.svg" alt="SiMod"> SimpleMode</span>
                 <span>File</span><span>Edit</span><span>View</span><span>Help</span>
                 <div style="flex:1"></div>
                 <span>🔊</span><span>🌐</span><span>🔋</span>
                 <span class="taskbar-clock" id="clock-macos"></span>
             </div>
 
-            <!-- macOS Dock -->
-            <div class="dock-bottom">
+            <!-- Centered pinned-app dock -->
+            <section class="center-app-dock" aria-labelledby="pinned-apps-title">
+                <h1 id="pinned-apps-title">Pinned Apps</h1>
+                <div class="pinned-apps">
                 ${['files', 'firefox', 'terminal', 'settings', 'assistant', 'vlc', 'gimp'].map(id => {
                     const app = APPS.find(a => a.id === id);
-                    return `<button class="dock-icon" onclick="Desktop.openApp('${id}')" title="${app.name}">${app.icon}</button>`;
+                    return `<button class="dock-icon" onclick="Desktop.openApp('${id}')" title="Open ${app.name}" aria-label="Open ${app.name}"><span aria-hidden="true">${app.icon}</span></button>`;
                 }).join('')}
+                    <button class="dock-icon dock-add" onclick="Desktop.toggleLauncher()" title="Add an app" aria-label="Add an app"><span aria-hidden="true">+</span></button>
+                </div>
+            </section>
             </div>
 
             <!-- Linux GNOME Top Bar -->

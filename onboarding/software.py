@@ -13,6 +13,24 @@ from typing import Callable, Iterable
 
 
 PopenFactory = Callable[..., subprocess.Popen[str]]
+SUPPORTED_BACKENDS = frozenset({"apt", "pacman"})
+
+
+def package_command(backend: str, packages: tuple[str, ...]) -> list[str]:
+    """Build a fixed package-manager argv from validated catalogue values."""
+    if backend == "apt":
+        return ["apt-get", "install", "-y", *packages]
+    if backend == "pacman":
+        return ["pacman", "-S", "--needed", "--noconfirm", *packages]
+    raise ValueError(f"Unsupported package backend: {backend}")
+
+
+def backend_executable(backend: str) -> str:
+    if backend == "apt":
+        return "apt-get"
+    if backend == "pacman":
+        return "pacman"
+    raise ValueError(f"Unsupported package backend: {backend}")
 
 
 @dataclass(frozen=True)
@@ -40,7 +58,7 @@ class Transaction:
     requires_root: bool = True
 
     def argv(self, escalation: str | None = None) -> list[str]:
-        command = ["apt-get", "install", "-y", *self.packages]
+        command = package_command(self.backend, self.packages)
         if escalation:
             return [escalation, *command]
         return command
@@ -64,7 +82,7 @@ def load_catalog(path: Path) -> tuple[App, ...]:
             requires_root=bool(item.get("requires_root", True)),
             multi_select=bool(item.get("multi_select", True)),
         )
-        if app.id in seen or app.backend not in {"apt"}:
+        if app.id in seen or app.backend not in SUPPORTED_BACKENDS:
             raise ValueError(f"Invalid or duplicate catalog app: {app.id}")
         if not app.package or any(char not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.+_-" for char in app.package):
             raise ValueError(f"Invalid package name for {app.id}")
@@ -73,17 +91,25 @@ def load_catalog(path: Path) -> tuple[App, ...]:
     return tuple(apps)
 
 
-def plan_apt(apps: Iterable[App], selected_ids: Iterable[str]) -> Transaction | None:
+def plan_install(apps: Iterable[App], selected_ids: Iterable[str], backend: str = "apt") -> Transaction | None:
+    if backend not in SUPPORTED_BACKENDS:
+        raise ValueError(f"Unsupported package backend: {backend}")
     selected = set(selected_ids)
-    packages = tuple(app.package for app in apps if app.id in selected and app.backend == "apt" and not app.installed and app.state != "builtin")
-    return Transaction("apt", packages) if packages else None
+    packages = tuple(app.package for app in apps if app.id in selected and app.backend == backend and not app.installed and app.state != "builtin")
+    return Transaction(backend, packages) if packages else None
+
+
+def plan_apt(apps: Iterable[App], selected_ids: Iterable[str]) -> Transaction | None:
+    """Compatibility wrapper for the current Ubuntu-based catalogue."""
+    return plan_install(apps, selected_ids, "apt")
 
 
 def run_transaction(transaction: Transaction, escalation: str | None = "pkexec", popen_factory: PopenFactory | None = None) -> int:
     if not transaction.packages:
         return 0
-    if shutil.which("apt-get") is None:
-        raise RuntimeError("apt-get is not available")
+    executable = backend_executable(transaction.backend)
+    if shutil.which(executable) is None:
+        raise RuntimeError(f"{executable} is not available")
     if escalation and shutil.which(escalation) is None:
         if shutil.which("sudo") is not None:
             escalation = "sudo"

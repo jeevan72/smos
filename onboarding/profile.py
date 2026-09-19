@@ -25,6 +25,7 @@ class Profile:
     schema_version: int = 1
     adapter_version: str = "1"
     applied_at: str = ""
+    high_contrast: bool = False
 
     def __post_init__(self) -> None:
         if self.user_type not in USER_TYPES:
@@ -68,6 +69,7 @@ def load_profile(home: Path | None = None) -> Profile | None:
         schema_version=int(data.get("schema_version", 1)),
         adapter_version=str(data.get("adapter_version", "1")),
         applied_at=str(data.get("applied_at", "")),
+        high_contrast=bool(data.get("high_contrast", False)),
     )
 
 
@@ -99,6 +101,7 @@ def save_profile(profile: Profile, home: Path | None = None) -> None:
         schema_version=profile.schema_version,
         adapter_version=profile.adapter_version,
         applied_at=applied,
+        high_contrast=profile.high_contrast,
     )
     path = profile_path(home)
     _atomic_write(path, json.dumps(saved.to_dict(), indent=2) + "\n")

@@ -10,6 +10,11 @@ def test_find_match_is_deterministic() -> None:
     assert interceptor.find_match("rebot") == "reboot"
 
 
+def test_toolbox_aliases_open_linutil() -> None:
+    assert interceptor.find_match("toolbox") == "toolbox"
+    assert interceptor.find_match("linutil") == "linutil"
+
+
 def test_confirm_command_defaults_to_declined() -> None:
     assert not interceptor.confirm_command(["sudo", "reboot"], input_fn=lambda _prompt: "")
     assert interceptor.confirm_command(["sudo", "reboot"], input_fn=lambda _prompt: "yes")
@@ -56,7 +61,8 @@ def test_uninstall_uses_remove_transaction(monkeypatch: pytest.MonkeyPatch) -> N
 
     monkeypatch.setattr(interceptor.shutil, "which", lambda name: name == "apt-cache")
     monkeypatch.setattr(interceptor.subprocess, "run", fake_run)
-    monkeypatch.setattr("builtins.input", lambda _prompt: "1")
+    answers = iter(("1", "yes"))
+    monkeypatch.setattr("builtins.input", lambda _prompt: next(answers))
 
     with pytest.raises(SystemExit) as error:
         interceptor.run_interactive_install("uninstall", ["vlc"])

@@ -94,6 +94,14 @@ class DesktopAdapter:
             f"{schema}.{key}": self._get(schema, key)
             for schema, key in self.COMMON_SETTINGS
         }
+        # color-scheme is unavailable on some older GNOME releases; it is an
+        # optional accessibility enhancement and must not block a snapshot.
+        try:
+            settings["org.gnome.desktop.interface.color-scheme"] = self._get(
+                "org.gnome.desktop.interface", "color-scheme"
+            )
+        except (OSError, RuntimeError, KeyError):
+            pass
         if desktop_style != "windows":
             settings.update({
                 f"org.gnome.shell.extensions.dash-to-dock.{key}": self._get(
@@ -117,7 +125,7 @@ class DesktopAdapter:
         _atomic_write(self.snapshot_path, json.dumps(snapshot, indent=2) + "\n")
         return self.snapshot_path
 
-    def apply(self, user_type: str, desktop_style: str) -> DesktopResult:
+    def apply(self, user_type: str, desktop_style: str, high_contrast: bool = False) -> DesktopResult:
         mode_values = {
             "elder": ("1.25", "48"),
             "beginner": ("1.0", "24"),
@@ -145,6 +153,10 @@ class DesktopAdapter:
             scaling, cursor = mode_values[user_type]
             self._set("org.gnome.desktop.interface", "text-scaling-factor", scaling)
             self._set("org.gnome.desktop.interface", "cursor-size", cursor)
+            self._set(
+                "org.gnome.desktop.interface", "color-scheme",
+                "'prefer-high-contrast'" if high_contrast else "'default'",
+            )
             self._set("org.gnome.desktop.wm.preferences", "button-layout", {
                 "windows": "appmenu:minimize,maximize,close",
                 "macos": "close,minimize,maximize:appmenu",

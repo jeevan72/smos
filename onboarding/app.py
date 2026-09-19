@@ -21,6 +21,12 @@ from .profile import Profile, save_profile
 from .software import App, load_catalog, plan_apt, run_transaction
 
 ROOT = Path(__file__).resolve().parent
+LOGO_PATH = Path(os.environ.get(
+    "SIMPLEMODE_LOGO",
+    "/usr/share/icons/hicolor/scalable/apps/simplemode.svg",
+))
+if not LOGO_PATH.exists():
+    LOGO_PATH = ROOT.parent / "debian" / "branding" / "icons" / "simplemode.svg"
 
 MODE_INFO = {
     "elder": ("Elder mode", "Larger text and cursor, with a calmer interface for easier reading."),
@@ -72,10 +78,17 @@ class OnboardingWindow(Gtk.ApplicationWindow):
         sidebar.set_margin_bottom(32)
         sidebar.set_margin_start(28)
         sidebar.set_margin_end(20)
+        brand_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        logo = Gtk.Picture.new_for_filename(str(LOGO_PATH)) if LOGO_PATH.exists() else None
+        if logo is not None:
+            logo.set_size_request(34, 36)
+            logo.set_can_shrink(True)
+            brand_row.append(logo)
         brand = Gtk.Label(label="SimpleMode")
         brand.set_xalign(0)
         brand.add_css_class("brand")
-        sidebar.append(brand)
+        brand_row.append(brand)
+        sidebar.append(brand_row)
         subtitle = Gtk.Label(label="Set up your Linux desktop")
         subtitle.set_xalign(0)
         subtitle.set_wrap(True)

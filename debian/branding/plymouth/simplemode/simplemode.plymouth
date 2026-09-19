@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=SiMod
+Description=SiMod boot splash for SimpleMode OS
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/simplemode
+ScriptFile=/usr/share/plymouth/themes/simplemode/simplemode.script

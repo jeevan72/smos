@@ -1,0 +1,2293 @@
+\documentclass[conference]{IEEEtran}
+
+% =========================================================
+% PACKAGES
+% =========================================================
+
+\usepackage{cite}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{url}
+\usepackage{hyperref}
+\usepackage{float}
+
+% TikZ
+\usepackage{tikz}
+\usetikzlibrary{
+    arrows.meta,
+    positioning
+}
+
+% =========================================================
+% FONT SETTINGS
+% =========================================================
+
+% Prevent explicit bold font selection
+\renewcommand{\bfdefault}{m}
+
+% =========================================================
+% HYPERREF
+% =========================================================
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=black,
+    citecolor=black,
+    urlcolor=black
+}
+
+% =========================================================
+% DOCUMENT
+% =========================================================
+
+\begin{document}
+
+% =========================================================
+% TITLE
+% =========================================================
+
+\title{
+Design and Development of SimpleMode OS:
+A Lightweight Debian-Based Operating Environment
+with a Universal Shell, Safe AI Assistance, and Workflow Automation
+}
+
+% =========================================================
+% AUTHORS
+% =========================================================
+
+\author{
+\IEEEauthorblockN{
+Daksha K Gowda,
+Jeevan L,
+Suryansh Purwar
+}
+\IEEEauthorblockA{
+Department of Computer Science and Engineering\\
+Cambridge Institute of Technology, Bengaluru, India\\
+Visvesvaraya Technological University\\
+Under the guidance of Prof. Rajesh Kumar S\\
+USN: 1CD23CS040, 1CD23CS065, 1CD23CS172\\
+Email:
+dakshak.23cse@cambridge.edu.in,
+jeevanl.23cse@cambridge.edu.in,
+suryansh.23cse@cambridge.edu.in
+}
+}
+
+\maketitle
+
+% =========================================================
+% ABSTRACT
+% =========================================================
+
+\begin{abstract}
+
+The increasing complexity of modern operating systems can create
+significant usability barriers for first-time, elderly, and
+non-technical computer users. Although Linux provides security,
+flexibility, stability, and low resource consumption, many Linux
+environments expose technical concepts such as package management,
+permissions, system configuration, terminal commands, and dependency
+management that may be unfamiliar to novice users. This paper
+presents SimpleMode OS, a lightweight Debian-based operating
+environment designed to reduce these barriers through a unified
+human-centered interface.
+
+SimpleMode OS combines a simplified graphical desktop with a
+universal shell and terminal gateway called \texttt{aie}. The
+gateway can accept natural-language requests, preserve access to the
+normal shell, explain proposed commands, and suggest corrections when
+a command is entered incorrectly. The paper defines Beginner,
+Intermediate (mid), and Advanced terminal profiles that control
+explanation depth, command visibility, and confirmation behaviour.
+A hybrid assistance architecture combines deterministic utilities,
+lightweight machine learning, retrieval, a compact local language
+model, and a safety layer rather than sending every request directly
+to a language model.
+
+The paper also proposes an automation boundary for tools such as
+n8n. AIE remains responsible for intent interpretation, policy, and
+user confirmation, while an allow-listed workflow gateway delegates
+approved multi-step tasks to n8n. A universal installer architecture
+is further proposed using package adapters, archive inspection,
+metadata validation, desktop integration, privilege boundaries,
+rollback, and layered testing. The current prototype is
+Debian/Ubuntu-oriented; n8n orchestration and complete
+multi-format installation are identified as extensions rather than
+implemented capabilities. The resulting design provides a
+reproducible path toward accessible, privacy-aware, and safer
+operating-system interaction.
+
+\end{abstract}
+
+% =========================================================
+% KEYWORDS
+% =========================================================
+
+\begin{IEEEkeywords}
+Linux usability, Debian, accessibility, human-computer interaction,
+machine learning, small language model, intelligent assistance,
+universal shell, terminal profiles, command correction, n8n,
+workflow automation, universal installer, novice users
+\end{IEEEkeywords}
+
+% =========================================================
+% I. INTRODUCTION
+% =========================================================
+
+\section{Introduction}
+
+Operating systems serve as the primary interface between users,
+applications, and computer hardware. As computing has become
+increasingly integrated into education, communication, employment,
+and everyday activities, the usability of operating systems has
+become an important factor in technology adoption. However, many
+modern operating systems are designed with assumptions about users'
+technical familiarity, which can create difficulties for first-time
+and non-technical users.
+
+Linux-based operating systems are widely recognized for their
+security, stability, flexibility, open-source nature, and ability to
+operate efficiently on a wide range of hardware. Nevertheless, the
+flexibility of Linux can expose inexperienced users to technical
+concepts such as package managers, repositories, file permissions,
+mount points, configuration files, system services, hardware
+drivers, dependency errors, and command-line operations.
+
+For an experienced Linux user, commands such as
+\texttt{sudo apt update} or \texttt{sudo apt install} are routine.
+For a beginner, however, these commands may raise questions
+regarding administrator privileges, package management, passwords,
+and whether an incorrect operation could damage the system.
+
+This creates a usability gap between the capabilities provided by
+Linux and the ability of inexperienced users to access those
+capabilities. SimpleMode OS is proposed to reduce this gap through
+a simplified and human-centered Linux environment.
+
+The project is based on Debian rather than implementing a new
+operating-system kernel from scratch. The underlying Debian
+environment provides the Linux kernel, package management,
+hardware support, security infrastructure, and software ecosystem,
+while SimpleMode OS focuses primarily on user-interface design,
+accessibility, configuration, and intelligent assistance.
+
+% =========================================================
+% PROBLEM STATEMENT
+% =========================================================
+
+\subsection{Problem Statement}
+
+Existing Linux distributions provide extensive functionality but
+often expose technical complexity that creates barriers for novice
+and non-technical users. Although beginner-oriented distributions
+simplify aspects of the desktop experience, accessibility features,
+system assistance, and technical support are not necessarily
+integrated into a single beginner-oriented environment.
+
+Therefore, there is a need for a lightweight Linux environment that
+combines:
+
+\begin{itemize}
+    \item simplified interaction,
+    \item accessibility-oriented design,
+    \item reduced cognitive complexity,
+    \item contextual system assistance,
+    \item efficient resource utilization, and
+    \item safe interaction with Linux system functionality.
+\end{itemize}
+
+% =========================================================
+% RESEARCH GAP
+% =========================================================
+
+\subsection{Research Gap}
+
+The objective of SimpleMode OS is not to claim that existing Linux
+distributions are unusable or that no simplified Linux systems
+exist. Distributions such as Linux Mint, Zorin OS, and elementary OS
+already provide beginner-oriented experiences.
+
+The research gap instead concerns the integration of several
+capabilities within a unified environment. Existing approaches may
+simplify the graphical interface without providing contextual
+system assistance, while cloud-based AI assistants may introduce
+internet dependency and privacy concerns. Accessibility mechanisms
+may also be distributed across separate system settings.
+
+SimpleMode OS therefore investigates an integrated architecture
+combining simplified Linux design, accessibility, and intelligent
+assistance.
+
+% =========================================================
+% RESEARCH QUESTIONS
+% =========================================================
+
+\subsection{Research Questions}
+
+The research is guided by the following questions:
+
+\begin{enumerate}
+
+    \item Can a simplified Linux interface reduce the usability
+    barriers experienced by novice users?
+
+    \item Can a compact language model provide useful Linux
+    assistance under constrained hardware resources?
+
+    \item Can natural-language assistance reduce the technical
+    barrier associated with Linux command-line operations?
+
+    \item How does an integrated beginner-oriented interface affect
+    task completion and perceived usability?
+
+    \item How can AI-generated Linux commands be executed safely
+    within an operating-system environment?
+
+    \item Can an offline-first architecture provide useful
+    assistance while reducing dependence on cloud services?
+
+    \item How can a universal shell provide useful command
+    suggestions and explanations without silently executing unsafe
+    corrections?
+
+    \item How should Beginner, Intermediate (mid), and Advanced
+    terminal profiles change assistance depth while preserving access
+    to the underlying shell?
+
+    \item How can an automation gateway connect AIE to tools such as
+    n8n while preserving consent, least privilege, privacy, and
+    auditability?
+
+    \item How can a universal installer provide a common lifecycle
+    across package formats while preventing unsafe archive
+    extraction, partial installation, and privilege misuse?
+
+    \item How can increasingly general AI capabilities be safely
+    integrated into future operating-system environments?
+
+\end{enumerate}
+
+% =========================================================
+% CONTRIBUTIONS
+% =========================================================
+
+\subsection{Contributions}
+
+The primary contributions of this work are:
+
+\begin{enumerate}
+
+    \item A customized Debian-based operating environment focused
+    on novice and non-technical users.
+
+    \item A simplified graphical interface designed to reduce
+    cognitive complexity.
+
+    \item Integration of accessibility-oriented configuration and
+    beginner-friendly workflows.
+
+    \item A proposed hybrid intelligent assistance architecture
+    combining machine learning, deterministic system tools, and a
+    compact local language model.
+
+    \item A safety-oriented mechanism for validating
+    AI-generated system commands before execution.
+
+    \item A universal shell and terminal-profile design that
+    supports natural-language requests, direct commands, correction
+    suggestions, and progressive disclosure of technical detail.
+
+    \item A proposed n8n automation boundary and adapter-based
+    universal installer architecture with explicit implementation
+    and security boundaries.
+
+    \item An evaluation framework covering usability, performance,
+    intelligent assistance, and system safety.
+
+    \item A future-oriented architecture for investigating the
+    integration of increasingly general AI capabilities with
+    operating-system interaction.
+
+\end{enumerate}
+
+% =========================================================
+% II. BACKGROUND
+% =========================================================
+
+\section{Background}
+
+\subsection{Linux Usability}
+
+Linux provides extensive control over system configuration and
+software management. However, this flexibility may expose users to
+technical terminology and system concepts that are not immediately
+understandable to beginners.
+
+Common sources of difficulty include:
+
+\begin{itemize}
+    \item software installation and package management,
+    \item repository configuration,
+    \item file permissions,
+    \item terminal commands,
+    \item network configuration,
+    \item hardware and driver issues,
+    \item system services,
+    \item dependency conflicts, and
+    \item cryptic system error messages.
+\end{itemize}
+
+SimpleMode OS addresses these difficulties by introducing
+progressive simplification rather than removing the underlying
+capabilities of Linux.
+
+\subsection{Human-Centered Design}
+
+Human-centered design emphasizes the needs, capabilities, and
+limitations of the intended users. For SimpleMode OS, the primary
+design principle is cognitive simplicity.
+
+Instead of exposing all available Linux functionality through the
+primary interface, frequently used tasks are prioritized. A
+simplified interface may provide direct access to categories such as
+Internet, Files, Photos, Music, Videos, Settings, and Help.
+
+The objective is not simply to make the interface visually simpler,
+but to reduce the amount of technical knowledge required to perform
+common tasks.
+
+\subsection{Accessibility}
+
+Accessibility is treated as an integrated system characteristic
+rather than an optional feature. Potential accessibility features
+include:
+
+\begin{itemize}
+    \item larger interface elements,
+    \item larger text,
+    \item high-contrast presentation,
+    \item reduced visual complexity,
+    \item keyboard navigation,
+    \item simplified interaction workflows,
+    \item audio assistance, and
+    \item configurable display scaling.
+\end{itemize}
+
+These features are particularly relevant to elderly users and users
+with limited technological experience.
+
+\subsection{Intelligent Assistance}
+
+The intelligent assistance layer is designed to act as an
+intermediary between the user and the Linux system.
+
+For example, instead of requiring a user to understand diagnostic
+commands when Wi-Fi is unavailable, the assistant can interpret the
+request, inspect relevant system information, explain possible
+causes, and recommend an appropriate action.
+
+The assistant is therefore intended to function as a system
+guidance mechanism rather than simply as a general-purpose chatbot.
+
+% =========================================================
+% III. RELATED WORK
+% =========================================================
+
+\section{Related Work}
+
+Research related to SimpleMode OS can be divided into human-computer
+interaction, elderly-oriented computing, adaptive interfaces,
+intelligent assistance, Linux customization, lightweight
+computing, and general artificial intelligence.
+
+Williams et al. investigated considerations for designing
+human-computer interfaces for elderly users and emphasized
+adaptability, accessibility, and assistive technologies. Such work
+supports the use of simplified and customizable interfaces for
+users with varying technical capabilities.
+
+Jorge investigated adaptive technologies intended to support elderly
+users and demonstrated how adaptive systems can improve
+independence and simplify interaction. However, continuous
+monitoring and deployment complexity introduce challenges
+concerning privacy and practical implementation.
+
+Research on machine learning for adaptive accessible user
+interfaces emphasizes personalization and user control. Such
+approaches demonstrate the potential of intelligent interfaces but
+also highlight concerns related to computational overhead, privacy,
+and user trust.
+
+LLM-enabled systems such as Smart Sheba demonstrate the potential
+of conversational assistance for elderly users. However, a general
+conversational assistant is different from an operating-system-level
+assistant that can understand system state and safely interact with
+Linux functionality.
+
+Research on Linux distribution customization demonstrates the
+flexibility of Linux as a platform for specialized environments.
+However, customization may still require technical expertise and
+does not inherently provide an integrated intelligent assistance
+layer.
+
+Artificial General Intelligence (AGI) represents a broader
+long-term direction in artificial intelligence research. AGI is
+generally described as a hypothetical form of AI capable of
+performing a wide range of intellectual tasks and adapting its
+reasoning across different domains. While current SimpleMode
+components are specialized rather than generally intelligent, the
+concept is relevant to the future development of intelligent
+operating-system environments.
+
+Therefore, SimpleMode OS combines concepts from these research
+directions into a single beginner-oriented operating environment.
+
+% =========================================================
+% IV. PROPOSED SYSTEM
+% =========================================================
+
+\section{Proposed System}
+
+SimpleMode OS is designed as a customized Debian-based Linux
+environment. The project does not attempt to replace the Linux
+kernel. Instead, it builds an additional usability and assistance
+layer above the existing operating-system infrastructure.
+
+% =========================================================
+% SYSTEM ARCHITECTURE
+% =========================================================
+
+\subsection{System Architecture}
+
+The overall architecture of SimpleMode OS is shown in
+Fig.~\ref{fig:architecture}.
+
+\begin{figure}[t]
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}[
+    box/.style={
+        rectangle,
+        rounded corners=2pt,
+        draw,
+        minimum width=5.5cm,
+        minimum height=0.65cm,
+        align=center,
+        font=\footnotesize
+    },
+    smallbox/.style={
+        rectangle,
+        rounded corners=2pt,
+        draw,
+        minimum width=2.5cm,
+        minimum height=0.8cm,
+        align=center,
+        font=\footnotesize
+    },
+    arrow/.style={
+        -{Latex[length=1.5mm]},
+        thick
+    },
+    node distance=0.35cm
+]
+
+\node[box] (user) {User};
+
+\node[box, below=of user] (ui)
+{SimpleMode GUI and Terminal Profiles\\
+Simplified Navigation, Accessibility, and User Levels};
+
+\node[box, below=of ui] (assist)
+{Universal Shell and AIE Gateway\\
+Natural-Language Interaction, Context Detection, and Help};
+
+\node[smallbox, below left=0.5cm and 0.15cm of assist] (ml)
+{Lightweight ML\\
+Typo Detection and\\
+Intent Classification};
+
+\node[smallbox, below right=0.5cm and 0.15cm of assist] (slm)
+{Local Small Language Model\\
+Contextual Guidance};
+
+\node[box, below=1.25cm of assist] (safety)
+{Safety and Validation Layer\\
+Risk Analysis, Permission Check, and User Confirmation};
+
+\node[smallbox, below left=0.5cm and 0.15cm of safety] (utilities)
+{Local Tools, Installer,\\
+and Automation Gateway};
+
+\node[smallbox, below right=0.5cm and 0.15cm of safety] (linux)
+{Linux System\\
+Tools};
+
+\node[box, below=1.25cm of safety] (debian)
+{Debian-Based Operating System};
+
+\node[box, below=of debian] (kernel)
+{Linux Kernel};
+
+\node[box, below=of kernel] (hardware)
+{Computer Hardware};
+
+\draw[arrow] (user) -- (ui);
+\draw[arrow] (ui) -- (assist);
+
+\draw[arrow] (assist) -- (ml);
+\draw[arrow] (assist) -- (slm);
+
+\draw[arrow] (ml) -- (safety);
+\draw[arrow] (slm) -- (safety);
+
+\draw[arrow] (safety) -- (utilities);
+\draw[arrow] (safety) -- (linux);
+
+\draw[arrow] (utilities) -- (debian);
+\draw[arrow] (linux) -- (debian);
+
+\draw[arrow] (debian) -- (kernel);
+\draw[arrow] (kernel) -- (hardware);
+
+\end{tikzpicture}%
+}
+\caption{Architecture of the proposed SimpleMode OS environment.}
+\label{fig:architecture}
+\end{figure}
+
+% =========================================================
+% DEBIAN FOUNDATION
+% =========================================================
+
+\subsection{Debian Foundation}
+
+Debian provides the underlying operating-system infrastructure.
+This includes package management, system utilities, hardware
+support, security updates, repositories, and the broader Linux
+software ecosystem.
+
+The project therefore concentrates development effort on:
+
+\begin{itemize}
+    \item user experience,
+    \item interface simplification,
+    \item system configuration,
+    \item accessibility,
+    \item predefined workflows, and
+    \item intelligent assistance.
+\end{itemize}
+
+% =========================================================
+% CUBIC CUSTOMIZATION
+% =========================================================
+
+\subsection{Cubic-Based Customization}
+
+Cubic is used as the primary environment for creating and
+customizing the Debian-based installation image.
+
+The customization pipeline consists of:
+
+\begin{enumerate}
+
+    \item selecting the Debian-based installation image,
+
+    \item modifying the filesystem,
+
+    \item installing required packages,
+
+    \item removing unnecessary components,
+
+    \item configuring the desktop environment,
+
+    \item adding SimpleMode scripts and utilities,
+
+    \item configuring system defaults,
+
+    \item adding required applications,
+
+    \item customizing appearance and startup behaviour,
+
+    \item generating the customized ISO, and
+
+    \item testing the resulting system in virtual and physical
+    environments.
+
+\end{enumerate}
+
+% =========================================================
+% V. HUMAN-CENTERED USER INTERFACE
+% =========================================================
+
+\section{Human-Centered User Interface}
+
+The SimpleMode interface follows the principle of progressive
+simplification. The user is initially presented with a small set of
+high-frequency operations rather than the complete set of Linux
+system-management tools.
+
+A conceptual interface consists of:
+
+\begin{itemize}
+    \item Internet,
+    \item Files,
+    \item Photos,
+    \item Music,
+    \item Videos,
+    \item Settings, and
+    \item Help.
+\end{itemize}
+
+This structure reduces the need for users to understand concepts
+such as package managers, services, repositories, or desktop
+environment internals.
+
+\subsection{Familiar Interaction Profiles}
+
+An additional proposed feature is the ability to select a familiar
+interaction style.
+
+Possible profiles include:
+
+\begin{itemize}
+    \item Windows-like,
+    \item macOS-like,
+    \item Classic Linux, and
+    \item SimpleMode.
+\end{itemize}
+
+The purpose is not to reproduce another operating system, but to
+allow users to begin with interaction patterns that match their
+existing experience.
+
+For example, a Windows-oriented profile may use a taskbar and
+start-menu-style launcher, while a macOS-oriented profile may use a
+dock-based workflow.
+
+This approach can be considered user-adaptive interface
+configuration.
+
+% =========================================================
+% VI. HYBRID INTELLIGENT ASSISTANCE
+% =========================================================
+
+\section{Hybrid Intelligent Assistance Architecture}
+
+A major component of the proposed system is a hybrid architecture
+that avoids sending every user request directly to a language model.
+
+The proposed pipeline is shown in Fig.~\ref{fig:hybrid}.
+
+\begin{figure}[t]
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}[
+    box/.style={
+        rectangle,
+        rounded corners=2pt,
+        draw,
+        minimum width=5.2cm,
+        minimum height=0.65cm,
+        align=center,
+        font=\footnotesize
+    },
+    smallbox/.style={
+        rectangle,
+        rounded corners=2pt,
+        draw,
+        minimum width=2.35cm,
+        minimum height=0.8cm,
+        align=center,
+        font=\footnotesize
+    },
+    arrow/.style={
+        -{Latex[length=1.5mm]},
+        thick
+    },
+    node distance=0.35cm
+]
+
+\node[box] (input)
+{User Input};
+
+\node[box, below=of input] (preprocess)
+{Text Preprocessing};
+
+\node[box, below=of preprocess] (typo)
+{Typo Detection};
+
+\node[box, below=of typo] (intent)
+{Intent Detection};
+
+\node[smallbox, below left=0.5cm and 0.15cm of intent] (known)
+{Known Intent\\
+Deterministic Tool};
+
+\node[smallbox, below right=0.5cm and 0.15cm of intent] (unknown)
+{Unknown Intent\\
+Local SLM};
+
+\node[box, below=1.25cm of intent] (safety)
+{Safety Validation};
+
+\node[box, below=of safety] (explain)
+{User Explanation and Confirmation};
+
+\node[box, below=of explain] (action)
+{System Action};
+
+\draw[arrow] (input) -- (preprocess);
+\draw[arrow] (preprocess) -- (typo);
+\draw[arrow] (typo) -- (intent);
+
+\draw[arrow] (intent) -- (known);
+\draw[arrow] (intent) -- (unknown);
+
+\draw[arrow] (known) -- (safety);
+\draw[arrow] (unknown) -- (safety);
+
+\draw[arrow] (safety) -- (explain);
+\draw[arrow] (explain) -- (action);
+
+\end{tikzpicture}%
+}
+\caption{Proposed hybrid intelligent assistance pipeline.}
+\label{fig:hybrid}
+\end{figure}
+
+% =========================================================
+% TYPO DETECTION
+% =========================================================
+
+\subsection{Typo Detection}
+
+Lightweight machine learning and text-processing methods can be
+used to correct common typographical errors before invoking a
+language model.
+
+Possible methods include:
+
+\begin{itemize}
+    \item Levenshtein distance,
+    \item N-gram similarity,
+    \item TF-IDF,
+    \item Logistic Regression,
+    \item Naive Bayes, and
+    \item lightweight neural classifiers.
+\end{itemize}
+
+For example, the input ``instal firefox'' may first be normalized to
+``install firefox'', after which an intent classifier can identify
+the request as software installation.
+
+% =========================================================
+% INTENT DETECTION
+% =========================================================
+
+\subsection{Intent Detection}
+
+Intent classification allows frequently occurring requests to be
+handled using deterministic system tools rather than language-model
+inference.
+
+Possible intent categories include:
+
+\begin{itemize}
+    \item application installation,
+    \item application removal,
+    \item file management,
+    \item network troubleshooting,
+    \item hardware information,
+    \item system settings,
+    \item software updates,
+    \item error explanation, and
+    \item general Linux assistance.
+\end{itemize}
+
+% =========================================================
+% LOCAL SLM
+% =========================================================
+
+\subsection{Local Small Language Model}
+
+For requests that cannot be reliably mapped to a predefined intent,
+the system can route the request to a compact local language model.
+
+A small model is appropriate for an operating-system environment
+because the target environment imposes constraints on RAM, VRAM,
+storage, latency, power consumption, and network availability.
+
+A quantized local model can reduce memory requirements and support
+offline operation.
+
+The relevant research question is whether a compact model can
+provide useful Linux assistance while operating within constrained
+hardware resources.
+
+
+\section{Universal Shell and AIE Terminal Interface}
+
+SimpleMode OS extends the graphical desktop with a universal shell
+layer. Universal does not mean that the shell replaces Bash, the
+Linux kernel, or the native package manager. It means that users
+receive one consistent entry point for natural-language assistance,
+direct commands, diagnostics, and guided system operations.
+
+The user-facing entry point is \texttt{aie}. It acts as a command
+gateway above the normal shell:
+
+\begin{center}
+\begin{minipage}{0.92\columnwidth}
+\centering
+\footnotesize
+\texttt{aie "How do I connect to Wi-Fi?"}\\
+\texttt{aie "install firefox"}\\
+\texttt{aie "show disk usage"}\\
+\texttt{aie commands}
+\end{minipage}
+\end{center}
+
+The normal terminal remains available for direct shell interaction.
+The universal layer adds a consistent path for users who do not yet
+know the required command and exposes the same help and safety policy
+from the graphical assistant, launcher, and terminal.
+
+\subsection{Command Suggestions and Error Recovery}
+
+A shell-level command-not-found hook can pass an unknown command to a
+suggestion component. Normalized tokens, edit distance, package
+metadata, and known aliases can be used to produce a candidate. An
+input such as \texttt{instal vlc} may be shown as
+\textquotedblleft Did you mean \texttt{install vlc}?\textquotedblright
+with an explanation and the expected permission level.
+
+A suggestion is not an execution request. The hook must never
+silently execute a corrected or AI-generated command:
+
+\begin{center}
+\begin{minipage}{0.92\columnwidth}
+\centering
+\footnotesize
+Unknown command\\
+$\downarrow$\\
+Normalize and classify\\
+$\downarrow$\\
+Show candidate and explanation\\
+$\downarrow$\\
+Safety check and confirmation\\
+$\downarrow$\\
+Execute only the approved operation
+\end{minipage}
+\end{center}
+
+Read-only diagnostics may be handled automatically when they are
+allow-listed. Package installation, privilege escalation, deletion,
+archive extraction, network changes, and other consequential actions
+require confirmation or are blocked when they cannot be validated.
+
+\subsection{Beginner, Intermediate, and Advanced Terminal Profiles}
+
+The proposed user-facing menu contains Beginner, Intermediate (mid),
+and Advanced profiles. The profiles change explanation depth,
+command visibility, automation, and confirmation requirements; they
+do not remove the underlying Linux tools.
+
+\begin{table}[t]
+\centering
+\caption{Terminal interaction profiles}
+\label{tab:terminal-profiles}
+\footnotesize
+\begin{tabular}{p{0.22\columnwidth} p{0.68\columnwidth}}
+\toprule
+Profile & Behaviour \\
+\midrule
+Beginner &
+Natural-language entry, guided choices, plain-language explanations,
+conservative defaults, and confirmation before system changes. \\
+
+Intermediate (mid) &
+Shows the proposed command and its purpose, provides correction
+suggestions, and supports guided or direct execution. \\
+
+Advanced &
+Provides a conventional shell experience with detailed diagnostics,
+explicit warnings, command previews, and advanced tooling. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The current prototype stores \texttt{elder}, \texttt{beginner}, and
+\texttt{advanced} internally. Thus the Intermediate label is a
+proposed user-facing extension until an explicit
+\texttt{intermediate} profile is added.
+
+\section{Automation and Tool Orchestration}
+
+Many useful computer tasks are multi-step workflows rather than
+single shell commands. SimpleMode can provide a natural-language
+front end while delegating approved multi-tool orchestration to a
+controlled engine such as n8n.
+
+The proposed boundary is:
+
+\begin{itemize}
+    \item \textbf{AIE} interprets the request, explains the plan, and
+    applies the user-facing safety policy.
+    \item \textbf{The automation gateway} maps an approved intent to
+    an allow-listed workflow and validates its input and output.
+    \item \textbf{n8n} coordinates external tools, services, and
+    multi-step workflow state.
+    \item \textbf{The operating system} remains the execution and
+    permission boundary for local files, processes, and devices.
+\end{itemize}
+
+\begin{figure}[t]
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}[
+    box/.style={rectangle, rounded corners=2pt, draw,
+        minimum width=5.25cm, minimum height=0.65cm,
+        align=center, font=\footnotesize},
+    smallbox/.style={rectangle, rounded corners=2pt, draw,
+        minimum width=2.35cm, minimum height=0.82cm,
+        align=center, font=\footnotesize},
+    arrow/.style={-{Latex[length=1.5mm]}, thick},
+    node distance=0.35cm
+]
+\node[box] (request) {User Request};
+\node[box, below=of request] (aie)
+{AIE Intent, Context, and\\Terminal-Profile Selection};
+\node[smallbox, below left=0.5cm and 0.15cm of aie] (local)
+{Local Tool\\Gateway};
+\node[smallbox, below right=0.5cm and 0.15cm of aie] (workflow)
+{Approved n8n\\Workflow};
+\node[box, below=1.25cm of aie] (policy)
+{Policy, Credentials, Input Validation,\\Confirmation, and Audit Log};
+\node[box, below=of policy] (result)
+{Validated Result and Plain-Language Explanation};
+\draw[arrow] (request) -- (aie);
+\draw[arrow] (aie) -- (local);
+\draw[arrow] (aie) -- (workflow);
+\draw[arrow] (local) -- (policy);
+\draw[arrow] (workflow) -- (policy);
+\draw[arrow] (policy) -- (result);
+\end{tikzpicture}%
+}
+\caption{Proposed AIE and n8n automation boundary.}
+\label{fig:automation}
+\end{figure}
+
+For example, \texttt{aie automate "scan this image and send the
+extracted text to my notes"} should first display the workflow, data
+flow, and required permissions. The adapter then sends a structured
+request to an approved n8n webhook or API endpoint and normalizes
+the response before showing it to the user.
+
+The n8n integration must not become unrestricted shell execution.
+Each workflow should have a stable identifier, input and output
+schemas, a timeout, a retry policy, and a permission classification.
+Credentials should be stored by the automation system rather than
+embedded in prompts or shell arguments. Workflows that send
+messages, modify cloud data, execute code, or access sensitive files
+require stronger confirmation and auditing
+\cite{n8nexecution,n8nsecurity}.
+
+\section{Universal Installer Architecture}
+
+The universal installer is an adapter-based subsystem rather than a
+collection of format-specific scripts. It gives package discovery,
+validation, installation, launch, update, and removal one
+predictable lifecycle while leaving format-specific mechanisms in
+adapters.
+
+The proposed layers are:
+
+\begin{itemize}
+    \item \textbf{Core}: detector, metadata model, installer,
+    uninstaller, transaction state, and security policy.
+    \item \textbf{Adapters}: handlers for \texttt{.deb}/dpkg,
+    AppImage, Flatpak, Snap, archive packages, and Windows packages
+    through Wine or Bottles where supported.
+    \item \textbf{Integration}: desktop entries, icons, MIME
+    associations, launchers, menus, and profile-aware visibility.
+    \item \textbf{Privilege service}: a narrow D-Bus or polkit
+    boundary for operations requiring authorization.
+    \item \textbf{User interface}: GUI, \texttt{aie}, and terminal
+    interfaces sharing one installer API.
+    \item \textbf{Testing}: unit, integration, security,
+    virtual-machine, and end-to-end test layers.
+\end{itemize}
+
+Every adapter should implement:
+
+\begin{center}
+\begin{minipage}{0.92\columnwidth}
+\centering
+\footnotesize
+\texttt{detect(file)} $\rightarrow$ \texttt{inspect(file)}
+$\rightarrow$ \texttt{validate(package)}\\
+$\rightarrow$ \texttt{install(package)}
+$\rightarrow$ \texttt{verify(package)}
+$\rightarrow$ \texttt{launch(package)}
+$\rightarrow$ \texttt{uninstall(package)}
+\end{minipage}
+\end{center}
+
+\subsection{Archive Inspection and Safety}
+
+An archive such as \texttt{.tar.gz} is a container, not
+automatically an application. The installer must inspect and classify
+its contents as an executable application, source package, installer,
+library, or unknown content. It must never automatically execute an
+embedded \texttt{install.sh}.
+
+Validation must reject path traversal, absolute paths, unsafe
+symbolic links, hard links escaping the destination, wrong
+architectures, invalid metadata, untrusted sources, malformed
+desktop files, and corrupted payloads. Extraction must occur in a
+controlled directory and a failed transaction must not leave partial
+files behind.
+
+\begin{figure}[t]
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}[
+    box/.style={rectangle, rounded corners=2pt, draw,
+        minimum width=5.25cm, minimum height=0.62cm,
+        align=center, font=\footnotesize},
+    smallbox/.style={rectangle, rounded corners=2pt, draw,
+        minimum width=2.35cm, minimum height=0.78cm,
+        align=center, font=\footnotesize},
+    arrow/.style={-{Latex[length=1.5mm]}, thick},
+    node distance=0.32cm
+]
+\node[box] (file) {Package, Application, or Archive};
+\node[box, below=of file] (detect) {Detect and Inspect};
+\node[box, below=of detect] (validate)
+{Validate Type, Architecture, Metadata,\\Trust, Paths, and Dependencies};
+\node[smallbox, below left=0.5cm and 0.15cm of validate] (install)
+{Install in\\Transaction};
+\node[smallbox, below right=0.5cm and 0.15cm of validate] (reject)
+{Reject and\\Explain};
+\node[box, below=1.2cm of validate] (verify)
+{Verify Files, Desktop Integration, and Launch};
+\node[box, below=of verify] (rollback)
+{Rollback on Failure; Support Update and Uninstall};
+\draw[arrow] (file) -- (detect);
+\draw[arrow] (detect) -- (validate);
+\draw[arrow] (validate) -- (install);
+\draw[arrow] (validate) -- (reject);
+\draw[arrow] (install) -- (verify);
+\draw[arrow] (verify) -- (rollback);
+\end{tikzpicture}%
+}
+\caption{Universal installer lifecycle and failure boundary.}
+\label{fig:installer}
+\end{figure}
+
+\subsection{Installer Scope and Testing Boundary}
+
+The current SMOS implementation is Debian/Ubuntu-oriented. Its
+installation scripts create a per-user application environment, and
+package planning is intentionally allow-listed. The complete
+multi-format adapter layer in Fig.~\ref{fig:installer} is therefore
+a proposed extension.
+
+The installer should be tested at seven levels: unit, adapter,
+integration, security, virtual-machine, end-to-end, and real-world
+compatibility. Tests must cover detection, validation, installation,
+launch, update, removal, cleanup, permission cancellation, network
+loss, disk-full conditions, dependency failure, and rollback.
+
+\section{Implementation Status and Integration Boundaries}
+
+The paper distinguishes implemented components from proposed
+extensions:
+
+\begin{table}[t]
+\centering
+\caption{Implementation status of the integrated design}
+\label{tab:implementation-status}
+\footnotesize
+\begin{tabular}{p{0.32\columnwidth} p{0.54\columnwidth}}
+\toprule
+Component & Status \\
+\midrule
+\texttt{aie} gateway &
+Implemented entry point for natural language and supported
+operations. \\
+
+Typo suggestions and safety &
+Implemented for selected command-not-found and package paths. \\
+
+Terminal profiles &
+Internal values are \texttt{elder}, \texttt{beginner}, and
+\texttt{advanced}; an explicit Intermediate label is proposed. \\
+
+Local tools and OCR &
+Implemented as local, allow-listed utilities where available. \\
+
+n8n workflow gateway &
+Proposed integration boundary; unrestricted execution is not claimed. \\
+
+Multi-format installer &
+Proposed adapter architecture; the current release is
+Debian/Ubuntu-oriented. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+This separation is important for reproducibility. The paper
+identifies which paths are executable in the current prototype and
+which paths are design targets for subsequent implementation.
+
+% =========================================================
+% VII. ARTIFICIAL GENERAL INTELLIGENCE
+% =========================================================
+
+\section{Artificial General Intelligence and Future OS Interaction}
+
+Artificial General Intelligence (AGI) refers to a hypothetical
+class of artificial intelligence systems capable of performing a
+broad range of intellectual tasks across different domains rather
+than being restricted to a single specialized task. Unlike
+conventional artificial intelligence systems, which are generally
+optimized for specific applications such as classification,
+recommendation, or text generation, an AGI system would ideally
+demonstrate broader capabilities including reasoning, learning,
+planning, problem solving, adaptation, and knowledge transfer.
+
+The concept of AGI is relevant to the long-term vision of
+SimpleMode OS because an intelligent operating environment could
+potentially evolve beyond predefined commands and troubleshooting
+procedures. Instead of requiring separate mechanisms for software
+installation, network troubleshooting, file management, hardware
+diagnostics, and system configuration, a more general intelligent
+agent could understand the user's objective and determine an
+appropriate sequence of actions.
+
+For example, a user could provide a high-level request such as
+``My computer is running slowly.'' A future intelligent operating
+system agent could analyze system resource utilization, identify
+applications consuming excessive resources, inspect available
+storage, examine relevant system services, and present possible
+solutions in understandable language. The system could then request
+user approval before performing any system-changing operation.
+
+However, SimpleMode OS does not claim to implement AGI. The
+proposed architecture currently focuses on a hybrid combination of
+deterministic Linux utilities, lightweight machine-learning
+components, and a compact local language model. These components
+are designed for constrained and well-defined operating-system
+assistance rather than general intelligence.
+
+A future AGI-oriented version of SimpleMode OS could introduce
+several additional capabilities:
+
+\begin{itemize}
+
+    \item \textbf{General Reasoning:}
+    Understanding complex user objectives rather than only
+    predefined intents.
+
+    \item \textbf{Long-Term Context:}
+    Maintaining appropriate user-approved context about previous
+    troubleshooting and system interactions.
+
+    \item \textbf{Autonomous Planning:}
+    Decomposing complex objectives into multiple safe system
+    operations.
+
+    \item \textbf{Adaptive Learning:}
+    Improving assistance based on user feedback and changing
+    system conditions.
+
+    \item \textbf{Multimodal Interaction:}
+    Combining text, voice, screenshots, system logs, and other
+    forms of information.
+
+    \item \textbf{Cross-Domain Problem Solving:}
+    Connecting information from applications, hardware, networking,
+    files, and system configuration.
+
+    \item \textbf{Human Oversight:}
+    Requiring explicit approval for operations that can modify
+    important system settings or user data.
+
+\end{itemize}
+
+The integration of increasingly capable AI systems into an
+operating system also introduces significant challenges. These
+include hallucinations, incorrect reasoning, excessive autonomy,
+privacy risks, prompt manipulation, unsafe tool usage, and
+unintended system modifications. Consequently, an AGI-oriented
+operating environment would require stronger isolation, permission
+controls, audit logging, reversible operations, and continuous
+human oversight.
+
+The long-term research direction of SimpleMode OS is therefore not
+to replace deterministic system software with an autonomous AI,
+but to investigate how increasingly capable AI can operate safely
+alongside traditional operating-system components. Such an
+architecture could combine deterministic tools for reliability
+with intelligent reasoning for complex tasks while keeping the
+user in control of consequential operations.
+
+% =========================================================
+% VIII. LINUX ASSISTANCE DATASET
+% =========================================================
+
+\section{Linux Assistance Dataset}
+
+The proposed assistance dataset is organized according to common
+problems experienced by novice Linux users.
+
+\begin{table}[t]
+\centering
+\caption{Proposed Linux Assistance Dataset Categories}
+\label{tab:dataset}
+
+\footnotesize
+
+\begin{tabular}{p{0.27\columnwidth} p{0.57\columnwidth}}
+
+\toprule
+
+Category & Examples \\
+
+\midrule
+
+Basic Linux &
+Files, folders, desktop, applications, settings \\
+
+Software Management &
+Installation, removal, updates, repositories, dependencies \\
+
+File Management &
+Copy, move, rename, delete, search, permissions \\
+
+Networking &
+Wi-Fi, Ethernet, DNS, IP configuration \\
+
+Hardware &
+USB, Bluetooth, audio, display, keyboard, mouse, printers \\
+
+Terminal &
+Basic commands, command explanations, safe usage \\
+
+Error Handling &
+Error interpretation, recovery, troubleshooting \\
+
+Accessibility &
+Font size, scaling, contrast, keyboard navigation \\
+
+Safety &
+Dangerous commands and system-impacting operations \\
+
+\bottomrule
+
+\end{tabular}
+
+\end{table}
+
+The dataset can be organized from basic to intermediate and advanced
+examples to support different levels of Linux interaction.
+
+Example interactions include:
+
+\begin{quote}
+
+User: How do I install Firefox?
+
+Assistant: You can install Firefox using the software manager.
+SimpleMode can guide you through the required steps.
+
+\end{quote}
+
+Another example is natural-language-to-command assistance:
+
+\begin{quote}
+
+User: Find files larger than 1 GB in my Documents folder.
+
+Assistant: The system can translate this request into an
+appropriate Linux operation and explain the action before execution.
+
+\end{quote}
+
+% =========================================================
+% IX. CONTEXT-AWARE ASSISTANCE
+% =========================================================
+
+\section{Context-Aware System Assistance}
+
+A key distinction between a general chatbot and the proposed
+SimpleMode assistant is system context.
+
+For example, when a user reports a Wi-Fi problem, the assistant can
+potentially inspect:
+
+\begin{enumerate}
+
+    \item whether a wireless interface is detected,
+
+    \item whether the interface is enabled,
+
+    \item the connection state,
+
+    \item NetworkManager status,
+
+    \item driver availability, and
+
+    \item IP configuration.
+
+\end{enumerate}
+
+The collected information can then be converted into an
+easy-to-understand explanation.
+
+For example:
+
+\begin{quote}
+Your Wi-Fi adapter is detected, but it is currently disabled.
+\end{quote}
+
+This provides more useful assistance than generic troubleshooting
+instructions.
+
+% =========================================================
+% X. SAFETY ARCHITECTURE
+% =========================================================
+
+\section{Safety Architecture}
+
+Natural-language system interaction introduces significant security
+and reliability concerns. A language model must not be permitted to
+blindly execute arbitrary generated commands.
+
+The proposed safety pipeline is shown in Fig.~\ref{fig:safety}.
+
+\begin{figure}[t]
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}[
+    box/.style={
+        rectangle,
+        rounded corners=2pt,
+        draw,
+        minimum width=5.2cm,
+        minimum height=0.65cm,
+        align=center,
+        font=\footnotesize
+    },
+    arrow/.style={
+        -{Latex[length=1.5mm]},
+        thick
+    },
+    node distance=0.35cm
+]
+
+\node[box] (request)
+{Natural Language Request};
+
+\node[box, below=of request] (model)
+{Local Small Language Model};
+
+\node[box, below=of model] (operation)
+{Generated Operation};
+
+\node[box, below=of operation] (risk)
+{Command Risk Analyzer};
+
+\node[box, below=of risk] (permission)
+{Permission Check};
+
+\node[box, below=of permission] (explain)
+{Explain Action to User};
+
+\node[box, below=of explain] (confirm)
+{User Confirmation};
+
+\node[box, below=of confirm] (execute)
+{Execute Operation};
+
+\draw[arrow] (request) -- (model);
+\draw[arrow] (model) -- (operation);
+\draw[arrow] (operation) -- (risk);
+\draw[arrow] (risk) -- (permission);
+\draw[arrow] (permission) -- (explain);
+\draw[arrow] (explain) -- (confirm);
+\draw[arrow] (confirm) -- (execute);
+
+\end{tikzpicture}%
+}
+\caption{Safety-oriented command execution architecture.}
+\label{fig:safety}
+\end{figure}
+
+Commands can be divided into risk levels.
+
+\begin{table}[t]
+\centering
+\caption{Example Command Risk Classification}
+\label{tab:risk}
+
+\footnotesize
+
+\begin{tabular}{p{0.26\columnwidth} p{0.58\columnwidth}}
+
+\toprule
+
+Risk & Examples \\
+
+\midrule
+
+Low &
+\texttt{pwd}, \texttt{ls}, \texttt{whoami} \\
+
+Medium &
+Package installation, service restart \\
+
+High &
+\texttt{rm}, \texttt{dd}, \texttt{mkfs}, \texttt{fdisk} \\
+
+Critical &
+Operations capable of destroying system or user data \\
+
+\bottomrule
+
+\end{tabular}
+
+\end{table}
+
+High-risk and critical operations should require explicit
+confirmation or be blocked entirely.
+
+This design is particularly important because an incorrect
+AI-generated command can potentially cause data loss or system
+failure.
+
+% =========================================================
+% XI. OFFLINE-FIRST DESIGN
+% =========================================================
+
+\section{Offline-First Assistance}
+
+The proposed architecture prioritizes local execution of the
+intelligent assistance layer.
+
+An offline-first design provides several potential advantages:
+
+\begin{itemize}
+
+    \item improved privacy,
+
+    \item reduced dependency on internet connectivity,
+
+    \item reduced recurring cloud-service costs,
+
+    \item operation during network failures,
+
+    \item potentially lower latency for local operations, and
+
+    \item reduced transmission of sensitive system information.
+
+\end{itemize}
+
+An optional online fallback can be considered for requests that
+cannot be resolved locally.
+
+The resulting architecture can be represented safely within the
+IEEE column as follows:
+
+\begin{center}
+\begin{minipage}{0.90\columnwidth}
+\centering
+\footnotesize
+Local SLM
+$\rightarrow$
+Tool Selection
+$\rightarrow$
+System Diagnostics
+$\rightarrow$
+Safety Validation
+$\rightarrow$
+User Approval
+$\rightarrow$
+Action
+\end{minipage}
+\end{center}
+
+The online component should only be used with appropriate user
+permission.
+
+% =========================================================
+% XII. METHODOLOGY
+% =========================================================
+
+\section{Methodology}
+
+The development methodology consists of the following stages.
+
+\subsection{Stage 1: Requirement Analysis}
+
+The target users and their common difficulties are identified.
+Requirements are divided into usability, accessibility, system,
+intelligent assistance, and safety requirements.
+
+\subsection{Stage 2: Base System Selection}
+
+Debian is selected as the underlying Linux foundation because it
+provides a mature software ecosystem, package infrastructure,
+hardware support, security updates, and system utilities.
+
+\subsection{Stage 3: System Customization}
+
+Cubic is used to modify the installation image by installing
+required packages, removing unnecessary components, configuring
+system defaults, and integrating SimpleMode-specific software.
+
+\subsection{Stage 4: Interface Design}
+
+The graphical interface is simplified to prioritize common tasks.
+Large interface elements, clear labels, reduced menu depth, and
+accessibility settings are incorporated.
+
+\subsection{Stage 5: Assistance Dataset}
+
+Linux-user support examples are collected and categorized into
+basic Linux operations, software management, file management,
+networking, hardware, terminal assistance, error handling,
+accessibility, and safety.
+
+\subsection{Stage 6: Machine Learning Components}
+
+Lightweight preprocessing and intent-classification components are
+introduced to identify common user requests and reduce unnecessary
+language-model inference.
+
+\subsection{Stage 7: Local SLM Integration}
+
+A compact language model is integrated for requests that cannot be
+resolved deterministically.
+
+\subsection{Stage 8: Safety Validation}
+
+Generated operations are checked for permissions, risk, and
+potentially destructive behaviour before execution.
+
+\subsection{Stage 9: Testing}
+
+The resulting system is evaluated in virtual machines and, where
+available, physical hardware.
+
+\subsection{Stage 10: Usability Evaluation}
+
+The system is evaluated using task completion, time-on-task, error
+rate, perceived usability, resource utilization, and intelligent
+assistance metrics.
+
+\subsection{Stage 11: Installer and Automation Validation}
+
+The universal installer and automation gateway are evaluated as
+separate trust boundaries. Installer tests cover detection,
+inspection, validation, installation, verification, launch,
+uninstallation, cleanup, permissions, rollback, and failure
+recovery. Automation tests cover workflow identification, schema
+validation, credential isolation, confirmation, timeout, retry,
+idempotency, audit logging, and unavailable services.
+
+% =========================================================
+% XIII. IMPLEMENTATION
+% =========================================================
+
+\section{Implementation}
+
+The implementation of SimpleMode OS can be divided into the
+following modules:
+
+\begin{enumerate}
+
+    \item Debian base system,
+
+    \item Cubic-based ISO customization,
+
+    \item simplified desktop interface,
+
+    \item preconfigured applications,
+
+    \item accessibility configuration,
+
+    \item SimpleMode scripts and utilities,
+
+    \item Linux help assistant,
+
+    \item local language model integration,
+
+    \item Linux support dataset, and
+
+    \item evaluation framework.
+
+\end{enumerate}
+
+\subsection{System Software}
+
+The principal technologies used by the project include:
+
+\begin{table}[t]
+\centering
+\caption{Technologies Used}
+\label{tab:technology}
+
+\footnotesize
+
+\begin{tabular}{p{0.28\columnwidth} p{0.56\columnwidth}}
+
+\toprule
+
+Technology & Purpose \\
+
+\midrule
+
+Debian &
+Base Linux operating environment \\
+
+Cubic &
+ISO customization \\
+
+Linux &
+Kernel and system infrastructure \\
+
+Python &
+AI/ML and system-support components \\
+
+Machine Learning &
+Typo and intent processing \\
+
+Local SLM &
+Natural-language assistance \\
+
+Shell Scripts &
+System automation and utilities \\
+
+Virtual Machine &
+Testing and evaluation \\
+
+\bottomrule
+
+\end{tabular}
+
+\end{table}
+
+\subsection{Development Pipeline}
+
+The development process can be summarized as:
+
+\[
+\text{Debian ISO}
+\rightarrow
+\text{Cubic}
+\rightarrow
+\text{Customization}
+\rightarrow
+\text{SimpleMode Components}
+\rightarrow
+\text{ISO Generation}
+\rightarrow
+\text{Testing}
+\rightarrow
+\text{Evaluation}
+\]
+
+% =========================================================
+% XIV. EVALUATION
+% =========================================================
+
+\section{Evaluation Methodology}
+
+The evaluation should consider three major dimensions:
+usability, intelligent assistance, and system performance.
+
+\subsection{Usability Metrics}
+
+The following measures can be used:
+
+\begin{itemize}
+
+    \item System Usability Scale (SUS),
+
+    \item task completion rate,
+
+    \item error rate,
+
+    \item time-on-task,
+
+    \item number of assistance requests, and
+
+    \item user satisfaction.
+
+\end{itemize}
+
+\subsection{AI Metrics}
+
+The intelligent assistance component can be evaluated using:
+
+\begin{itemize}
+
+    \item intent classification accuracy,
+
+    \item response relevance,
+
+    \item command-generation accuracy,
+
+    \item response latency,
+
+    \item hallucination rate, and
+
+    \item safety violation rate.
+
+\end{itemize}
+
+\subsection{System Metrics}
+
+System-level measurements include:
+
+\begin{itemize}
+
+    \item RAM consumption,
+
+    \item CPU utilization,
+
+    \item disk usage,
+
+    \item boot time,
+
+    \item inference latency, and
+
+    \item battery consumption where applicable.
+
+\end{itemize}
+
+\subsection{Shell, Installer, and Automation Metrics}
+
+Additional measurements are required for the integrated design.
+Shell evaluation should report command-suggestion precision,
+correction acceptance rate, false-correction rate, confirmation
+compliance, and unsafe commands blocked. Terminal profiles should be
+compared using task completion, explanation requests, raw-command
+usage, and user-reported confidence.
+
+Installer evaluation should use the complete lifecycle
+\textit{detect, inspect, validate, install, verify, launch, update,
+uninstall, and verify cleanup}. Tests should include malformed
+packages, wrong architectures, missing dependencies, untrusted
+sources, path traversal, symbolic-link escape, interrupted
+installation, full disks, network loss, cancelled authorization,
+and rollback success.
+
+Automation evaluation should measure workflow selection accuracy,
+schema-validation failures, latency, timeout handling, retry
+behaviour, duplicate-operation prevention, audit completeness, and
+the percentage of requests that correctly require confirmation.
+
+% =========================================================
+% COMPARATIVE EVALUATION
+% =========================================================
+
+\subsection{Comparative Evaluation}
+
+SimpleMode OS can be compared against a conventional Linux
+environment and an existing beginner-oriented Linux distribution.
+
+\begin{table}[t]
+\centering
+\caption{Proposed Comparative Evaluation}
+\label{tab:comparison}
+
+\footnotesize
+
+\begin{tabular}{p{0.30\columnwidth}ccc}
+
+\toprule
+
+Feature &
+Conventional &
+Beginner &
+SimpleMode \\
+
+\midrule
+
+Simplified UI &
+Limited & Yes & Yes \\
+
+Beginner UX &
+Limited & Yes & Strong \\
+
+Accessibility &
+Varies & Varies & Integrated \\
+
+Linux Assistance &
+Limited & Limited & Core \\
+
+Offline AI &
+Rare & Rare & Proposed \\
+
+Natural Language &
+Rare & Rare & Proposed \\
+
+Contextual Help &
+Limited & Limited & Proposed \\
+
+Lightweight Design &
+Varies & Varies & Core \\
+
+Safe Commands &
+Rare & Rare & Proposed \\
+
+Universal Shell &
+Rare & Limited & Core gateway \\
+
+Workflow Automation &
+Rare & Varies & Proposed \\
+
+Universal Installer &
+Varies & Varies & Proposed adapter architecture \\
+
+\bottomrule
+
+\end{tabular}
+
+\end{table}
+
+Features that are not yet implemented must be explicitly labelled
+as proposed or future work rather than presented as completed
+functionality.
+
+% =========================================================
+% XV. RESULTS AND DISCUSSION
+% =========================================================
+
+\section{Results and Discussion}
+
+\emph{
+Note: The following placeholders should be replaced with actual
+measurements obtained from the SimpleMode OS prototype.
+}
+
+\subsection{System Performance}
+
+Table~\ref{tab:performance} presents the format recommended for
+reporting system performance.
+
+\begin{table}[t]
+\centering
+\caption{System Performance Results}
+\label{tab:performance}
+
+\footnotesize
+
+\begin{tabular}{p{0.42\columnwidth}c}
+
+\toprule
+
+Metric & Measured Value \\
+
+\midrule
+
+Boot Time & [XX seconds] \\
+
+Idle RAM & [XX MB] \\
+
+Idle CPU & [XX\%] \\
+
+Disk Usage & [XX GB] \\
+
+Assistant Latency & [XX seconds] \\
+
+\bottomrule
+
+\end{tabular}
+
+\end{table}
+
+The results should be discussed in terms of whether the system
+achieves the intended lightweight characteristics without
+significantly reducing usability.
+
+\subsection{Usability Results}
+
+\begin{table}[t]
+\centering
+\caption{Usability Evaluation Results}
+\label{tab:usability}
+
+\footnotesize
+
+\begin{tabular}{p{0.42\columnwidth}c}
+
+\toprule
+
+Metric & Result \\
+
+\midrule
+
+Task Completion Rate & [XX\%] \\
+
+Average Task Time & [XX seconds] \\
+
+Error Rate & [XX\%] \\
+
+SUS Score & [XX/100] \\
+
+User Satisfaction & [XX/5] \\
+
+\bottomrule
+
+\end{tabular}
+
+\end{table}
+
+If a user study is conducted, the number of participants,
+participant characteristics, tasks, testing environment, and
+ethical considerations should be documented.
+
+\subsection{Intelligent Assistance Results}
+
+The intelligent assistance system should be evaluated independently
+from the graphical interface.
+
+\begin{table}[t]
+\centering
+\caption{Intelligent Assistance Results}
+\label{tab:airesults}
+
+\footnotesize
+
+\begin{tabular}{p{0.42\columnwidth}c}
+
+\toprule
+
+Metric & Result \\
+
+\midrule
+
+Intent Accuracy & [XX\%] \\
+
+Command Accuracy & [XX\%] \\
+
+Relevant Responses & [XX\%] \\
+
+Unsafe Suggestions & [XX\%] \\
+
+Average Latency & [XX seconds] \\
+
+\bottomrule
+
+\end{tabular}
+
+\end{table}
+
+The analysis should identify both successful and unsuccessful
+assistance cases.
+
+\subsection{Discussion}
+
+The central hypothesis of SimpleMode OS is that reducing technical
+exposure at the interface level can make Linux more approachable
+without removing the capabilities of the underlying system.
+
+If the usability evaluation demonstrates improved task completion
+or reduced task time compared with the baseline environment, this
+would provide evidence supporting the human-centered design
+approach.
+
+However, the intelligent assistance component must be evaluated
+independently. A system that is easy to use but generates unsafe or
+incorrect commands cannot be considered reliable for operating
+system interaction.
+
+% =========================================================
+% XVI. LIMITATIONS
+% =========================================================
+
+\section{Limitations}
+
+SimpleMode OS does not eliminate the underlying technical
+complexity of Linux. Hardware compatibility issues, driver
+problems, package conflicts, security concerns, incomplete training
+data, model hallucinations, incorrect command generation, and
+resource constraints may remain.
+
+A compact language model may also provide less accurate responses
+than larger cloud-based models for complex or uncommon Linux
+problems.
+
+The accessibility features may not address every type of disability,
+and different users may require different interface configurations.
+
+AGI integration is also currently conceptual rather than an
+implemented capability. General intelligence involves substantial
+research challenges in reasoning, planning, learning, reliability,
+alignment, and safe autonomous action. Therefore, AGI-related
+capabilities should not be presented as existing functionality of
+the current SimpleMode prototype.
+
+Another limitation is that several advanced features, including
+fully autonomous troubleshooting, adaptive personalization, voice
+interaction, and sophisticated natural-language system control,
+remain future directions unless explicitly implemented and
+evaluated in the current prototype.
+
+The n8n boundary and the full universal installer are also
+architectural extensions. A workflow engine introduces additional
+credential, network, availability, and supply-chain risks, while a
+multi-format installer introduces format-specific security and
+compatibility risks. These features must be evaluated separately
+before they are presented as production-ready components.
+
+% =========================================================
+% XVII. FUTURE WORK
+% =========================================================
+
+\section{Future Work}
+
+Future development of SimpleMode OS can proceed in several
+directions.
+
+\subsection{Adaptive Interface}
+
+The system could learn user preferences and progressively adjust
+interface complexity according to user behaviour.
+
+\subsection{Natural-Language Linux}
+
+Users could perform system operations using natural-language
+instructions instead of manually constructing terminal commands.
+
+\subsection{Safe Linux Agent}
+
+A future agent could combine the following stages:
+
+\begin{center}
+\begin{minipage}{0.92\columnwidth}
+\centering
+\footnotesize
+SLM
+$\rightarrow$
+Tool Selection
+$\rightarrow$
+System Diagnostics
+$\rightarrow$
+Safety Validation
+$\rightarrow$
+User Approval
+$\rightarrow$
+Action
+\end{minipage}
+\end{center}
+
+This tool would allow more advanced troubleshooting while
+maintaining human control.
+
+\subsection{AGI-Oriented Operating Environment}
+
+A longer-term research direction is to investigate how increasingly
+general AI systems could interact with operating-system components.
+An AGI-oriented SimpleMode environment could potentially understand
+high-level user goals, plan multi-step tasks, reason about system
+state, adapt to unfamiliar problems, and coordinate multiple system
+tools.
+
+For example, instead of providing a single command, the system could
+reason about a complete objective such as preparing a computer for
+online learning. It could identify required applications, check
+available storage and network connectivity, configure accessibility
+settings, and guide the user through each operation.
+
+Such capabilities should remain subject to strict safety
+constraints. The system should operate using least-privilege
+principles, sandboxing, permission boundaries, reversible actions,
+logging, and explicit user approval for consequential operations.
+
+The objective is not to give an AI unrestricted control over the
+computer. Instead, the research direction is to investigate how
+general-purpose reasoning can be combined with deterministic
+operating-system tools while preserving user control and system
+security.
+
+\subsection{Voice Interaction}
+
+Speech recognition could be integrated so that users can communicate
+with the system through voice.
+
+\subsection{Learning Mode}
+
+The assistant could progressively teach users Linux concepts rather
+than permanently hiding them. For example, when a user asks for help
+with a command, the assistant could explain what the command does
+and why it is required.
+
+The long-term objective would therefore be to help users gradually
+become comfortable with Linux rather than making them permanently
+dependent on the simplified environment.
+
+% =========================================================
+% XVIII. CONCLUSION
+% =========================================================
+
+\section{Conclusion}
+
+This paper presented SimpleMode OS, a lightweight Debian-based
+operating environment designed to reduce the usability barriers
+experienced by first-time, elderly, and non-technical Linux users.
+
+Instead of developing a new operating-system kernel, the proposed
+system uses Debian as its foundation and concentrates development
+effort on human-centered interface design, accessibility,
+simplified workflows, and intelligent system assistance.
+
+The proposed hybrid assistance architecture combines lightweight
+machine learning, deterministic Linux tools, and a compact local
+language model. This approach is intended to reduce computational
+requirements while supporting natural-language assistance and
+context-aware guidance.
+
+Safety is treated as an essential requirement because
+language-model-generated system commands can potentially cause
+system instability or data loss. The proposed architecture
+therefore introduces risk analysis, permission checking,
+explanation, and user confirmation before potentially dangerous
+operations.
+
+An important long-term research direction is the integration of
+increasingly general AI capabilities into operating-system
+environments. While the current SimpleMode architecture is not an
+AGI system, its hybrid design provides a foundation for
+investigating more capable intelligent agents that can reason across
+system components, plan multi-step tasks, learn from interaction,
+and adapt assistance to different users.
+
+Such development must remain safety-oriented, with human approval,
+permission controls, isolation, auditability, and reversible
+operations maintained as core requirements. The objective is to
+combine the reasoning capabilities of increasingly capable AI
+systems with the reliability of deterministic operating-system
+tools rather than giving unrestricted control to an autonomous
+system.
+
+The integrated design adds three practical boundaries to this
+objective: \texttt{aie} provides a consistent shell and assistance
+entry point, terminal profiles control the amount of technical
+detail exposed to different users, and approved automation and
+installer adapters provide structured paths to multi-step work.
+These boundaries preserve the distinction between explaining,
+planning, and executing an operation.
+
+The contribution of SimpleMode OS is not the claim that Linux can
+be made completely simple, nor that AI alone can solve Linux
+usability problems. Instead, the project investigates how
+simplified interaction, accessibility, lightweight system design,
+and privacy-preserving intelligent assistance can be integrated into
+a unified Linux environment.
+
+Future work will investigate adaptive interfaces, more capable
+local language models, safe natural-language system control,
+context-aware diagnostics, voice interaction, learning-oriented
+assistance, and AGI-oriented operating-system architectures.
+
+Ultimately, SimpleMode OS aims to reduce unnecessary technical
+complexity while preserving the flexibility and capabilities of the
+Linux ecosystem.
+
+% =========================================================
+% REFERENCES
+% =========================================================
+
+\begin{thebibliography}{00}
+
+\bibitem{williams}
+D. Williams, M. A. Ul Alam, S. I. Ahamed, and W. Chu,
+``Considerations in Designing Human-Computer Interfaces for
+Elderly People,'' 2019.
+
+\bibitem{jorge}
+J. A. Jorge,
+``Adaptive Tools for the Elderly: New Devices to Cope with
+Age-Induced Cognitive Disabilities,'' 2001.
+
+\bibitem{kristic}
+M. Kristi\'c, I. Zakarija, F. \v{S}kopljanac-Ma\v{c}ina, and
+\v{Z}. Car,
+``Machine Learning for Adaptive Accessible User Interfaces:
+Overview and Applications,'' 2025.
+
+\bibitem{smart}
+S. K. Chisty, A. T. Miami, and J. N. Noor,
+``Smart Sheba: Enhancing Elderly User Experience with
+LLM-Enabled Chatbots,'' 2024.
+
+\bibitem{hossain}
+M. A. Hossain and M. Rahman,
+``Linux Distribution Customization for Educational
+Environments,'' 2021.
+
+\bibitem{nielsen}
+J. Nielsen and R. Molich,
+``Improving Usability of Linux Desktop Systems for Novice Users,''
+1990.
+
+\bibitem{sullivan}
+G. T. Sullivan and D. A. Wagner,
+``Human-Computer Interaction and User Experience in Open Source
+Operating Systems,'' 2018.
+
+\bibitem{alam}
+M. S. Alam and S. K. Deb,
+``Accessibility Features in Modern Operating Systems:
+A Comparative Study,'' 2020.
+
+\bibitem{feller}
+A. Feller and B. Fitzgerald,
+``Designing User-Friendly Open Source Software for Beginners,''
+2002.
+
+\bibitem{tanenbaum}
+A. S. Tanenbaum and H. Bos,
+``Lightweight Linux Systems for Resource-Constrained Computing
+Environments,'' 2014.
+
+\bibitem{weller}
+M. Weller and J. Anderson,
+``Open Source Operating Systems in Education: Adoption and
+Challenges,'' 2013.
+
+\bibitem{horvitz}
+E. Horvitz and J. Apacible,
+``The Role of Intelligent Assistants in Enhancing Operating System
+Usability,'' 2019.
+
+\bibitem{norman}
+D. Norman,
+``User-Centered Design Principles for Operating Systems,'' 2013.
+
+\bibitem{n8nexecution}
+n8n Documentation, All executions and retrying failed workflows,
+\url{https://docs.n8n.io/workflows/executions/all-executions/}.
+
+\bibitem{n8nsecurity}
+n8n Documentation, Security audit,
+\url{https://docs.n8n.io/hosting/securing/security-audit/}.
+
+\end{thebibliography}
+
+\end{document}

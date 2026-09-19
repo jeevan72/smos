@@ -2,7 +2,7 @@
 #======================================================
 # SimpleMode OS — Full Setup Script
 # Clone from GitHub, run this, and you're ready.
-# Tested on: Ubuntu 24.04+ / Debian 12+
+# Tested on: Ubuntu 24.04+ / Ubuntu 26.04 / Debian 12+
 #
 # Usage:
 #   git clone https://github.com/jeevan72/smos.git
@@ -26,7 +26,7 @@ PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
 print_banner() {
     echo ""
     echo -e "${CYAN}╔══════════════════════════════════════════════════════╗${NC}"
-    echo -e "${CYAN}║${NC}  ${BOLD}🐧 SimpleMode OS — Setup & Installer${NC}              ${CYAN}║${NC}"
+    echo -e "${CYAN}║${NC}  ${BOLD}SiMod · SimpleMode OS — Setup & Installer${NC}         ${CYAN}║${NC}"
     echo -e "${CYAN}║${NC}     Adaptive Linux for Everyone                     ${CYAN}║${NC}"
     echo -e "${CYAN}╚══════════════════════════════════════════════════════╝${NC}"
     echo ""
@@ -60,13 +60,18 @@ echo "Updating package list..."
 sudo apt update || { print_err "apt update failed."; exit 1; }
 
 echo "Installing required packages..."
+# policykit-1 was renamed to polkitd in Ubuntu 26.04+
+POLKIT_PKG="policykit-1"
+if ! apt-cache show policykit-1 >/dev/null 2>&1; then
+    POLKIT_PKG="polkitd"
+fi
 sudo apt install -y \
     python3 \
     python3-pip \
     python3-venv \
     python3-gi \
     gir1.2-gtk-4.0 \
-    policykit-1 \
+    "$POLKIT_PKG" \
     git \
     curl \
     wget \
@@ -74,7 +79,9 @@ sudo apt install -y \
     dialog \
     figlet \
     flatpak \
-    toilet || print_err "Failed to install some packages"
+    toilet \
+    tesseract-ocr \
+    tesseract-ocr-eng || print_err "Failed to install some packages"
 
 print_step "System packages installed"
 
@@ -97,7 +104,7 @@ pip install --upgrade pip -q 2>/dev/null
 
 pip install -q -r "${PROJECT_DIR}/requirements.txt"
 
-print_step "Python packages installed (rapidfuzz, rich, markdown)"
+print_step "Python packages installed (rapidfuzz, rich, markdown, pytesseract)"
 
 #------------------------------------------------------
 # Step 3: Make scripts executable
@@ -108,6 +115,7 @@ echo -e "${BOLD}━━━ Step 3/4: Setting Permissions ━━━${NC}"
 chmod +x "${PROJECT_DIR}/setup.sh" 2>/dev/null || true
 chmod +x "${PROJECT_DIR}/simplemode-wizard.sh" 2>/dev/null || true
 chmod +x "${PROJECT_DIR}/simplemode-assistant.sh" 2>/dev/null || true
+chmod +x "${PROJECT_DIR}/aie" 2>/dev/null || true
 chmod +x "${PROJECT_DIR}/debian/welcome/welcome.sh" 2>/dev/null || true
 chmod +x "${PROJECT_DIR}/chroot-setup.sh" 2>/dev/null || true
 chmod +x "${PROJECT_DIR}/run.sh" 2>/dev/null || true
@@ -258,6 +266,8 @@ REQUIRED_FILES=(
     "knowledge/index.json"
     "debian/packages.list"
     "debian/branding/os-release"
+    "debian/branding/icons/simplemode.svg"
+    "debian/branding/icons/simplemode.png"
     "requirements.txt"
 )
 

@@ -1,0 +1,7 @@
+Window.SetBackgroundTopColor(0.04, 0.04, 0.06);
+Window.SetBackgroundBottomColor(0.04, 0.04, 0.06);
+
+logoImage = Image("simplemode-white.png");
+logoSprite = Sprite(logoImage);
+logoSprite.SetX((Window.GetWidth() - logoImage.GetWidth()) / 2);
+logoSprite.SetY((Window.GetHeight() - logoImage.GetHeight()) / 2 - 24);

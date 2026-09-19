@@ -64,6 +64,10 @@ gnome-accessibility-themes
 orca
 onboard
 
+# OCR
+tesseract-ocr
+tesseract-ocr-eng
+
 # Fonts
 fonts-noto
 fonts-noto-mono

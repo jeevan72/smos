@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=SimpleMode setup
+Comment=Choose your desktop style, accessibility mode, and software
+Exec=/home/j/Desktop/smos/smos/simplemode-onboarding
+Icon=/home/j/Desktop/smos/smos/debian/branding/icons/simplemode.svg
+Terminal=false
+StartupNotify=true
+Categories=Settings;System;

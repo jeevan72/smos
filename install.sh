@@ -149,13 +149,15 @@ preflight_environment() {
         esac
     fi
 
-    OS_CODENAME=$(grep -oP 'UBUNTU_CODENAME=\K.*' /etc/os-release 2>/dev/null || true)
-    case "${OS_CODENAME}" in
-        oracular|plucky|resolute) POLKIT_PKG="polkitd pkexec" ;;
-        *) POLKIT_PKG="policykit-1" ;;
-    esac
+    # Select the available PolicyKit package without relying on base-distro
+    # branding fields in /etc/os-release.
+    if apt-cache show policykit-1 >/dev/null 2>&1; then
+        POLKIT_PKG="policykit-1"
+    else
+        POLKIT_PKG="polkitd pkexec"
+    fi
 
-    REQUIRED_PKGS="python3 python3-gi gir1.2-gtk-4.0 ${POLKIT_PKG} python3-pip python3-venv whiptail curl tar"
+    REQUIRED_PKGS="python3 python3-gi gir1.2-gtk-4.0 ${POLKIT_PKG} python3-pip python3-venv whiptail curl tar tesseract-ocr tesseract-ocr-eng"
     OPTIONAL_PKGS="dialog git wget flatpak gnome-terminal gnome-shell-extensions gnome-shell-extension-dash-to-panel gnome-shell-extension-ubuntu-dock"
 }
 
@@ -251,10 +253,14 @@ backup_user_state() {
     backup_user_file "simplemode-onboarding" "${SMOS_BIN_DIR}/simplemode-onboarding"
     backup_user_file "simplemode-wizard" "${SMOS_BIN_DIR}/simplemode-wizard"
     backup_user_file "simplemode-assistant" "${SMOS_BIN_DIR}/simplemode-assistant"
+    backup_user_file "simplemode-ocr" "${SMOS_BIN_DIR}/simplemode-ocr"
+    backup_user_file "ocr" "${SMOS_BIN_DIR}/ocr"
+    backup_user_file "aie" "${SMOS_BIN_DIR}/aie"
     backup_user_file "simplemode" "${SMOS_BIN_DIR}/simplemode"
     backup_user_file "bashrc" "${HOME}/.bashrc"
     backup_user_file "profile" "${HOME}/.profile"
     backup_user_file "desktop-entry" "${SMOS_DESKTOP_DIR}/simplemode-onboarding.desktop"
+    backup_user_file "ocr-desktop-entry" "${SMOS_DESKTOP_DIR}/simplemode-ocr.desktop"
     USER_STATE_BACKED_UP=true
 }
 
@@ -275,10 +281,14 @@ restore_user_state() {
     restore_user_file "simplemode-onboarding" "${SMOS_BIN_DIR}/simplemode-onboarding"
     restore_user_file "simplemode-wizard" "${SMOS_BIN_DIR}/simplemode-wizard"
     restore_user_file "simplemode-assistant" "${SMOS_BIN_DIR}/simplemode-assistant"
+    restore_user_file "simplemode-ocr" "${SMOS_BIN_DIR}/simplemode-ocr"
+    restore_user_file "ocr" "${SMOS_BIN_DIR}/ocr"
+    restore_user_file "aie" "${SMOS_BIN_DIR}/aie"
     restore_user_file "simplemode" "${SMOS_BIN_DIR}/simplemode"
     restore_user_file "bashrc" "${HOME}/.bashrc"
     restore_user_file "profile" "${HOME}/.profile"
     restore_user_file "desktop-entry" "${SMOS_DESKTOP_DIR}/simplemode-onboarding.desktop"
+    restore_user_file "ocr-desktop-entry" "${SMOS_DESKTOP_DIR}/simplemode-ocr.desktop"
 }
 
 cleanup() {
@@ -331,11 +341,14 @@ extract_and_validate_source() {
     cp -a "${SOURCE_DIR}/." "${STAGE_DIR}/"
     [ -f "${STAGE_DIR}/simplemode-onboarding" ] || fail "Source archive has an invalid layout."
     [ -f "${STAGE_DIR}/onboarding/app.py" ] || fail "Source archive is missing onboarding files."
+    [ -f "${STAGE_DIR}/aie" ] || fail "Source archive is missing the AI assistant launcher."
+    [ -f "${STAGE_DIR}/assistant/ocr.py" ] || fail "Source archive is missing OCR support."
     [ -f "${STAGE_DIR}/requirements.txt" ] || fail "Source archive is missing runtime requirements."
     chmod +x \
         "${STAGE_DIR}/simplemode-onboarding" \
         "${STAGE_DIR}/simplemode-wizard.sh" \
         "${STAGE_DIR}/simplemode-assistant.sh" \
+        "${STAGE_DIR}/aie" \
         "${STAGE_DIR}/run.sh" \
         "${STAGE_DIR}/install.sh" 2>/dev/null || true
     ui_step "Source archive validated"
@@ -408,6 +421,51 @@ exec "${SMOS_INSTALL_ROOT}/venv/bin/python" "${SMOS_INSTALL_ROOT}/assistant/assi
     --mode "\$MODE" "\$@"
 EOF
 
+    cat > "${SMOS_BIN_DIR}/simplemode-ocr" <<EOF
+#!/bin/sh
+set -e
+if [ "\$#" -lt 1 ]; then
+    printf '%s\\n' 'Usage: simplemode-ocr IMAGE [--ocr-lang LANG] [--ocr-psm MODE]' >&2
+    exit 2
+fi
+exec "${SMOS_INSTALL_ROOT}/venv/bin/python" "${SMOS_INSTALL_ROOT}/assistant/assistant.py" ocr "\$@"
+EOF
+
+    cat > "${SMOS_BIN_DIR}/ocr" <<EOF
+#!/bin/sh
+set -e
+exec "${SMOS_BIN_DIR}/simplemode-ocr" "\$@"
+EOF
+
+    cat > "${SMOS_BIN_DIR}/aie" <<EOF
+#!/bin/sh
+set -e
+MODE=\$(PYTHONPATH="${SMOS_INSTALL_ROOT}:\${PYTHONPATH:-}" "${SMOS_INSTALL_ROOT}/venv/bin/python" -m onboarding.profile --user-type)
+PROVIDER="\${AIE_PROVIDER:-ollama}"
+if [ "\$#" -gt 0 ]; then
+    if [ "\$1" = "ocr" ]; then
+        shift
+        if [ "\$#" -lt 1 ]; then
+            printf '%s\\n' 'Usage: aie ocr <image> [--ocr-lang LANG] [--ocr-psm MODE]' >&2
+            exit 2
+        fi
+        exec "${SMOS_INSTALL_ROOT}/venv/bin/python" "${SMOS_INSTALL_ROOT}/assistant/assistant.py" \\
+            --knowledge "${SMOS_INSTALL_ROOT}/knowledge" --mode "\$MODE" --provider "\$PROVIDER" ocr "\$@"
+    fi
+    exec "${SMOS_INSTALL_ROOT}/venv/bin/python" "${SMOS_INSTALL_ROOT}/assistant/assistant.py" \\
+        --knowledge "${SMOS_INSTALL_ROOT}/knowledge" --mode "\$MODE" --provider "\$PROVIDER" --ask "\$*"
+fi
+exec "${SMOS_INSTALL_ROOT}/venv/bin/python" "${SMOS_INSTALL_ROOT}/assistant/assistant.py" \\
+    --knowledge "${SMOS_INSTALL_ROOT}/knowledge" --mode "\$MODE" --provider "\$PROVIDER"
+EOF
+
+    cat > "${SMOS_BIN_DIR}/simplemode-center" <<EOF
+#!/bin/sh
+set -e
+export PYTHONPATH="${SMOS_INSTALL_ROOT}:\${PYTHONPATH:-}"
+exec "${SMOS_INSTALL_ROOT}/venv/bin/python" -m onboarding.hub "\$@"
+EOF
+
     cat > "${SMOS_BIN_DIR}/simplemode" <<EOF
 #!/bin/sh
 set -e
@@ -430,6 +488,10 @@ EOF
         "${SMOS_BIN_DIR}/simplemode-onboarding" \
         "${SMOS_BIN_DIR}/simplemode-wizard" \
         "${SMOS_BIN_DIR}/simplemode-assistant" \
+        "${SMOS_BIN_DIR}/simplemode-ocr" \
+        "${SMOS_BIN_DIR}/ocr" \
+        "${SMOS_BIN_DIR}/aie" \
+        "${SMOS_BIN_DIR}/simplemode-center" \
         "${SMOS_BIN_DIR}/simplemode"
     ui_step "Launchers generated"
 }
@@ -468,6 +530,12 @@ INTERCEPTOR
 install_desktop_entry() {
     ui_info "Installing desktop menu entry..."
     mkdir -p "${SMOS_DESKTOP_DIR}"
+    local icon_dir="${HOME}/.local/share/icons/hicolor/scalable/apps"
+    mkdir -p "${icon_dir}"
+    cp "${SMOS_INSTALL_ROOT}/debian/branding/icons/simplemode.svg" "${icon_dir}/simplemode.svg"
+    mkdir -p "${HOME}/.local/share/icons/hicolor/512x512/apps"
+    cp "${SMOS_INSTALL_ROOT}/debian/branding/icons/simplemode.png" \
+        "${HOME}/.local/share/icons/hicolor/512x512/apps/simplemode.png"
     desktop_exec=$(printf '%s' "${SMOS_BIN_DIR}/simplemode-onboarding" | sed 's/[\\ ]/\\\\&/g')
     cat > "${SMOS_DESKTOP_DIR}/simplemode-onboarding.desktop" <<EOF
 [Desktop Entry]
@@ -476,15 +544,51 @@ Name=SimpleMode setup
 Comment=Choose your desktop style, accessibility mode, and software
 TryExec=${desktop_exec}
 Exec=${desktop_exec}
-Icon=preferences-desktop
+Icon=${icon_dir}/simplemode.svg
 Terminal=false
 StartupNotify=true
 Categories=Settings;System;
 Keywords=SimpleMode;setup;onboarding;desktop;
 EOF
 
+    center_exec=$(printf '%s' "${SMOS_BIN_DIR}/simplemode-center" | sed 's/[\\ ]/\\\\&/g')
+    cat > "${SMOS_DESKTOP_DIR}/simplemode-center.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=SimpleMode
+Comment=Open applications, settings, and SimpleMode help
+TryExec=${center_exec}
+Exec=${center_exec}
+Icon=${icon_dir}/simplemode.svg
+Terminal=false
+StartupNotify=true
+Categories=System;Settings;
+Keywords=SimpleMode;applications;settings;help;
+EOF
+
+    ocr_exec=$(printf '%s' "${SMOS_BIN_DIR}/simplemode-ocr" | sed 's/[\\ ]/\\\\&/g')
+    cat > "${SMOS_DESKTOP_DIR}/simplemode-ocr.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=SimpleMode OCR
+Comment=Extract text from an image with local Tesseract OCR
+TryExec=${ocr_exec}
+Exec=${ocr_exec} %f
+Icon=${icon_dir}/simplemode.svg
+Terminal=true
+StartupNotify=true
+Categories=Utility;Accessibility;
+MimeType=image/png;image/jpeg;image/tiff;image/bmp;image/webp;
+Keywords=OCR;Tesseract;image;text;scan;
+EOF
+
     if command -v update-desktop-database >/dev/null 2>&1; then
         update-desktop-database "${SMOS_DESKTOP_DIR}" >/dev/null 2>&1 || true
+    fi
+    if command -v gsettings >/dev/null 2>&1 && [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
+        gsettings set org.gnome.shell favorite-apps \
+            "['simplemode-center.desktop', 'simplemode-onboarding.desktop', 'firefox.desktop', 'org.gnome.Nautilus.desktop', 'org.gnome.Terminal.desktop', 'org.gnome.Settings.desktop']" \
+            >/dev/null 2>&1 || true
     fi
     ui_step "Desktop entry installed"
 }
@@ -498,10 +602,14 @@ run_smoke_checks() {
     [ -x "${SMOS_BIN_DIR}/simplemode-onboarding" ] || fail "Onboarding launcher is not executable."
     [ -x "${SMOS_BIN_DIR}/simplemode-wizard" ] || fail "Wizard launcher is not executable."
     [ -x "${SMOS_BIN_DIR}/simplemode-assistant" ] || fail "Assistant launcher is not executable."
+    [ -x "${SMOS_BIN_DIR}/simplemode-ocr" ] || fail "OCR launcher is not executable."
+    [ -x "${SMOS_BIN_DIR}/ocr" ] || fail "Global OCR command is not executable."
+    [ -x "${SMOS_BIN_DIR}/aie" ] || fail "AI assistant launcher is not executable."
+    [ -x "${SMOS_BIN_DIR}/simplemode-center" ] || fail "SimpleMode hub launcher is not executable."
     [ -x "${SMOS_BIN_DIR}/simplemode" ] || fail "SimpleMode launcher is not executable."
     [ -x "${LINUTIL_TARGET}" ] || fail "Linutil is not executable."
     PYTHONPATH="${SMOS_INSTALL_ROOT}" "${SMOS_INSTALL_ROOT}/venv/bin/python" \
-        -c 'import onboarding.profile, onboarding.software, onboarding.desktop' \
+        -c 'import onboarding.profile, onboarding.software, onboarding.desktop, onboarding.hub' \
         || fail "SimpleMode Python package import failed."
     grep -Fqs "SimpleMode OS command interceptor" "${HOME}/.bashrc" \
         || fail "Command interceptor not configured in .bashrc."
