@@ -27,14 +27,13 @@ def install_shell_integration(*, console: Any) -> int:
         f"{marker_start}\n"
         "_aie_bash_shortcut() {\n"
         "    local query=\"$READLINE_LINE\"\n"
+        "    READLINE_LINE=\"\"\n"
+        "    READLINE_POINT=0\n"
+        "    echo \"\"\n"
         "    if [[ -n \"$query\" ]]; then\n"
-        "        echo \"\"\n"
-        "        aie --ask \"$query\"\n"
-        "        READLINE_LINE=\"\"\n"
-        "        READLINE_POINT=0\n"
+        "        aie \"$query\"\n"
         "    else\n"
-        "        echo \"\"\n"
-        "        aie\n"
+        "        aie shell\n"
         "    fi\n"
         "}\n"
         "bind -x '\"\\ei\": _aie_bash_shortcut' 2>/dev/null || true # Alt+i\n"
@@ -50,10 +49,10 @@ def install_shell_integration(*, console: Any) -> int:
         content = content.rstrip() + "\n\n" + integration_code
     bashrc.write_text(content, "utf-8")
     console.print(Panel(
-        f"✓ AIE shell integration installed to {bashrc}\n\n"
-        "Shortcut registered: [bold cyan]Alt+I[/bold cyan] (explains/runs current command line)\n"
+        f"✓ AIE shell shortcut installed to {bashrc}\n\n"
+        "Shortcut registered: [bold cyan]Alt+I[/bold cyan] (launches dedicated AIE shell, or runs query)\n"
         "Reload your shell with: [dim]source ~/.bashrc[/dim]",
-        title="🤖 Shell Integration", border_style="green",
+        title="🤖 Shell Shortcut", border_style="green",
     ))
     return 0
 
@@ -61,18 +60,21 @@ def install_shell_integration(*, console: Any) -> int:
 def uninstall_shell_integration(*, console: Any) -> int:
     """Remove bash hotkey integration and environment variables from ~/.bashrc."""
     bashrc = Path.home() / ".bashrc"
-    marker_start = "# >>> AIE SHELL INTEGRATION >>>"
-    marker_end = "# <<< AIE SHELL INTEGRATION <<<"
+    marker_start = "# >>> AIE SHELL SHORTCUT >>>"
+    marker_end = "# <<< AIE SHELL SHORTCUT <<<"
+    legacy_start = "# >>> AIE SHELL INTEGRATION >>>"
+    legacy_end = "# <<< AIE SHELL INTEGRATION <<<"
     if not bashrc.exists():
         console.print(Text("No ~/.bashrc found."))
         return 0
     content = bashrc.read_text("utf-8")
     modified = False
-    if marker_start in content and marker_end in content:
-        start_idx = content.find(marker_start)
-        end_idx = content.find(marker_end) + len(marker_end)
-        content = content[:start_idx].rstrip() + "\n" + content[end_idx:].lstrip()
-        modified = True
+    for ms, me in ((marker_start, marker_end), (legacy_start, legacy_end)):
+        if ms in content and me in content:
+            start_idx = content.find(ms)
+            end_idx = content.find(me) + len(me)
+            content = content[:start_idx].rstrip() + "\n" + content[end_idx:].lstrip()
+            modified = True
     cleaned_lines = []
     for line in content.splitlines():
         if "AIE_KEEP_ALIVE" in line or "_aie_bash_shortcut" in line:
@@ -91,6 +93,7 @@ def uninstall_shell_integration(*, console: Any) -> int:
     else:
         console.print(Text("No AIE shell integration found in ~/.bashrc (bash shell is already completely separate)."))
     return 0
+
 
 
 def setup_readline_history(history_filename: str = "history") -> Path | None:
