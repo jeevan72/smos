@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import os
 from pathlib import Path
+import subprocess
 from typing import Any, Callable
 
 from rich import box
@@ -31,6 +32,19 @@ def _detect_system_memory_gb() -> float | None:
     except Exception:
         pass
     return None
+
+
+def _detect_gpu_vram_gb() -> float | None:
+    """Read total GPU VRAM in GiB using nvidia-smi if available."""
+    try:
+        result = subprocess.run(
+            ["nvidia-smi", "--query-gpu=memory.total", "--format=csv,noheader,nounits"],
+            capture_output=True, text=True, check=True
+        )
+        total_mb = sum(map(int, result.stdout.split()))
+        return round(total_mb / 1024, 1) if total_mb > 0 else None
+    except Exception:
+        return None
 
 
 def choose_model_interactive(assistant: Any, *, console: Any) -> str | None:
@@ -79,14 +93,16 @@ def choose_model_interactive(assistant: Any, *, console: Any) -> str | None:
         table.add_row(str(idx), name, m.get("parameter_size") or "-", m.get("size") or "-", status)
     console.print(table)
     ram_gb = _detect_system_memory_gb()
+    vram_gb = _detect_gpu_vram_gb()
     if ram_gb is not None:
-        if ram_gb < 4.5:
-            rec = "Recommended for this system (RAM < 4GB): qwen3.5:0.8b"
-        elif ram_gb <= 8.5:
-            rec = "Recommended for this system (4–8GB RAM): qwen3.5:2b or llama3.2:3b"
+        if vram_gb and vram_gb > 0:
+            rec = "qwen3.5:2b or llama3.2:3b" if vram_gb < 6.0 else ("llama3:8b or mistral:7b" if vram_gb < 12.0 else "mixtral:8x7b or qwen2.5:14b")
+            tier = "<6GB" if vram_gb < 6.0 else ("6-12GB" if vram_gb < 12.0 else ">12GB")
+            console.print(f"[dim]💡 Recommended for this GPU ({tier} VRAM): {rec} (Detected: {vram_gb} GB VRAM, {ram_gb} GB RAM)[/dim]\n")
         else:
-            rec = "Recommended for this system (> 8GB RAM): llama3.2:3b, mistral:7b, or qwen3.5:2b"
-        console.print(f"[dim]💡 {rec} (Detected: {ram_gb} GB RAM)[/dim]\n")
+            rec = "qwen3.5:0.8b" if ram_gb < 4.5 else ("qwen3.5:2b or llama3.2:3b" if ram_gb <= 8.5 else "llama3.2:3b, mistral:7b, or qwen3.5:2b")
+            tier = "RAM < 4GB" if ram_gb < 4.5 else ("4–8GB RAM" if ram_gb <= 8.5 else "> 8GB RAM")
+            console.print(f"[dim]💡 Recommended for this CPU system ({tier}): {rec} (Detected: {ram_gb} GB RAM, no GPU detected)[/dim]\n")
     try:
         choice = Prompt.ask(
             f"Select model [1-{len(models)}] (or Enter to keep current)", default=str(current_idx) if current_idx else "",

@@ -36,11 +36,7 @@ class ChatMessage:
     timestamp: float = field(default_factory=time.time)
 
     def to_dict(self) -> dict[str, Any]:
-        return {
-            "role": self.role,
-            "content": self.content,
-            "timestamp": self.timestamp,
-        }
+        return asdict(self)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> ChatMessage:
@@ -79,13 +75,7 @@ class Session:
     def format_history_context(self, max_messages: int = DEFAULT_MAX_MESSAGES) -> str:
         """Format the sliding window dialogue into a context block for LLM prompts."""
         recent = self.get_history(max_messages)
-        if not recent:
-            return ""
-        lines: list[str] = []
-        for msg in recent:
-            prefix = "User" if msg["role"] == "user" else "Assistant"
-            lines.append(f"{prefix}: {msg['content']}")
-        return "\n".join(lines)
+        return "\n".join(f"{'User' if m['role'] == 'user' else 'Assistant'}: {m['content']}" for m in recent)
 
     def clear(self) -> None:
         """Clear all messages from the session."""

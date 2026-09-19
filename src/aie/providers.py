@@ -40,10 +40,6 @@ class ModelProvider(Protocol):
         ...
 
 
-# Backward compatibility alias
-AnswerProvider = ModelProvider
-
-
 class ExtractiveProvider:
     """Offline provider: return only reviewed local knowledge, never a hallucination."""
 
@@ -79,14 +75,9 @@ def format_prompt(
     """Format the system and user instructions separating data from prompt."""
     history_block = ""
     if history:
-        history_lines = []
-        for msg in history:
-            role = "User" if msg.get("role") == "user" else "Assistant"
-            content = str(msg.get("content", "")).strip()
-            if content:
-                history_lines.append(f"{role}: {content}")
-        if history_lines:
-            history_block = "\n\nConversation history:\n" + "\n".join(history_lines) + "\n"
+        lines = [f"{'User' if m.get('role') == 'user' else 'Assistant'}: {c}" for m in history if (c := str(m.get("content", "")).strip())]
+        if lines:
+            history_block = "\n\nConversation history:\n" + "\n".join(lines) + "\n"
 
     if mode == "code":
         return (

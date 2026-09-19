@@ -1266,7 +1266,7 @@ def main():
     parser.add_argument("--uninstall-integration", action="store_true", help="Remove Bash shell hotkey integration")
     parser.add_argument("-c", "--code", action="store_true", help="Generate shell command or code directly without conversational text")
     parser.add_argument("--chat", metavar="SESSION_ID", help="Maintain or resume a multi-turn conversation session")
-    parser.add_argument("--repl", action="store_true", help="Start an interactive multi-turn REPL session")
+    parser.add_argument("--repl", "--shell", action="store_true", dest="repl", help="Start an interactive standalone AIE shell/REPL session")
     parser.add_argument("--list-chats", action="store_true", help="List all saved conversation sessions")
     parser.add_argument("--delete-chat", metavar="SESSION_ID", help="Delete a conversation session")
     parser.add_argument("--knowledge", default="knowledge", help="Path to knowledge directory")
@@ -1593,8 +1593,8 @@ def main():
             console.print(Panel(str(err), border_style="red"))
             return 1
 
-    if args.repl:
-        return run_repl(assistant, session=active_session)
+    if args.repl or query_text in {"shell", "repl"}:
+        return run_repl(assistant, session=active_session, interactive=True)
 
     if query_text in {"/model", ":model", "model", "/models", ":models", "models"}:
         choose_model_interactive(assistant)

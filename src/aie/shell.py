@@ -59,7 +59,7 @@ def install_shell_integration(*, console: Any) -> int:
 
 
 def uninstall_shell_integration(*, console: Any) -> int:
-    """Remove bash hotkey integration from ~/.bashrc."""
+    """Remove bash hotkey integration and environment variables from ~/.bashrc."""
     bashrc = Path.home() / ".bashrc"
     marker_start = "# >>> AIE SHELL INTEGRATION >>>"
     marker_end = "# <<< AIE SHELL INTEGRATION <<<"
@@ -67,18 +67,29 @@ def uninstall_shell_integration(*, console: Any) -> int:
         console.print(Text("No ~/.bashrc found."))
         return 0
     content = bashrc.read_text("utf-8")
+    modified = False
     if marker_start in content and marker_end in content:
         start_idx = content.find(marker_start)
         end_idx = content.find(marker_end) + len(marker_end)
-        new_content = (content[:start_idx].rstrip() + "\n" + content[end_idx:].lstrip()).strip() + "\n"
+        content = content[:start_idx].rstrip() + "\n" + content[end_idx:].lstrip()
+        modified = True
+    cleaned_lines = []
+    for line in content.splitlines():
+        if "AIE_KEEP_ALIVE" in line or "_aie_bash_shortcut" in line:
+            modified = True
+            continue
+        cleaned_lines.append(line)
+    if modified:
+        new_content = "\n".join(cleaned_lines).strip() + "\n"
         bashrc.write_text(new_content, "utf-8")
         console.print(Panel(
             f"✓ AIE shell integration removed from {bashrc}\n\n"
+            "Default bash shell is now completely separate from AIE.\n"
             "Reload your shell with: [dim]source ~/.bashrc[/dim]",
             title="🤖 Shell Integration", border_style="green",
         ))
     else:
-        console.print(Text("No AIE shell integration found in ~/.bashrc."))
+        console.print(Text("No AIE shell integration found in ~/.bashrc (bash shell is already completely separate)."))
     return 0
 
 

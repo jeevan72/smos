@@ -52,19 +52,13 @@ def save_config(updates: dict[str, Any]) -> None:
 
 def get_configured_model() -> str | None:
     """Get configured model with precedence: AIE_MODEL > config.json > OLLAMA_MODEL."""
-    env_model = os.getenv("AIE_MODEL")
-    if env_model and env_model.strip():
-        return env_model.strip()
-
-    cfg = load_config()
-    if "model" in cfg and isinstance(cfg["model"], str) and cfg["model"].strip():
-        return cfg["model"].strip()
-
-    ollama_model = os.getenv("OLLAMA_MODEL")
-    if ollama_model and ollama_model.strip():
-        return ollama_model.strip()
-
-    return None
+    cfg = load_config().get("model")
+    model = (
+        (os.getenv("AIE_MODEL") or "").strip()
+        or (cfg.strip() if isinstance(cfg, str) else "")
+        or (os.getenv("OLLAMA_MODEL") or "").strip()
+    )
+    return model or None
 
 
 def set_configured_model(model_name: str) -> None:
