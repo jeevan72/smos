@@ -1,0 +1,80 @@
+.TH AIE 1 "September 2026" "aie 0.1.0" "User Commands"
+.SH NAME
+aie \- offline-first Linux terminal assistant
+.SH SYNOPSIS
+.B aie
+.RI [ options ] " [question ...]"
+.SH DESCRIPTION
+AIE answers Linux questions using bundled guides, optional locally indexed
+manual pages, and an optional model provider. Use the offline provider for
+answers without a model or network service. Package operations require
+confirmation. Ordinary interactive input goes to the assistant. Prefix a shell
+command with ! to display it and confirm execution with the current user's
+privileges; these commands are not sandboxed. Use /help for assistant controls.
+.SH OPTIONS
+.TP
+.B \-h, \-\-help
+Show the complete option list.
+.TP
+.B \-v, \-\-version
+Print the version.
+.TP
+.BI \-\-provider " offline|ollama|openai"
+Select the answer provider. The default is Ollama.
+.TP
+.B \-c, \-\-code
+Request code or shell commands without explanatory prose.
+.TP
+.B \-\-setup
+Configure preferences and offer local manual-page indexing.
+.TP
+.B \-\-repl
+Start a persistent interactive conversation.
+.TP
+.BI \-\-chat " SESSION_ID"
+Resume or create a named conversation.
+.TP
+.B \-\-index-mandb
+Index locally installed manual pages. No download is required.
+.TP
+.B \-\-optimize-db
+Migrate search metadata, optimize the FTS5 index, and compact the database.
+.TP
+.B \-\-download-knowledge
+Fetch the separately configured optional GitHub release knowledge pack.
+.TP
+.BI \-\-knowledge-db " PATH"
+Select a database explicitly.
+.TP
+.B \-\-no-knowledge-db
+Disable SQLite retrieval; bundled guides remain available.
+.SH ENVIRONMENT
+.TP
+.B AIE_KNOWLEDGE_PACK_URL
+HTTPS GitHub release asset URL for the optional gzip-compressed database.
+There is no default published pack.
+.TP
+.B AIE_KNOWLEDGE_PACK_SHA256
+Optional SHA-256 checksum of the compressed release asset.
+.TP
+.B AIE_NUM_PREDICT, AIE_CODE_NUM_PREDICT
+Positive Ollama generation token limits. Defaults are 500 and 128 respectively.
+.TP
+.B AIE_KEEP_ALIVE
+Ollama model residency duration; default 5m.
+.SH FILES
+.TP
+.I ~/.local/share/aie/knowledge.db
+Local manual-page and imported-document index, subject to XDG_DATA_HOME.
+.TP
+.I ~/.local/share/aie/knowledge-extended.db
+Optional downloaded pack, separate from host data.
+.SH EXAMPLES
+.B aie --provider offline "how do I configure wifi"
+.PP
+.B aie --index-mandb
+.PP
+.B aie -c "list files by size"
+.SH SEE ALSO
+.BR man (1),
+.BR apropos (1)

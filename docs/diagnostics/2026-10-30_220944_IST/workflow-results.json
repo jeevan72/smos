@@ -1,0 +1,66 @@
+[
+  {
+    "name": "wifi_help",
+    "question": "How do I connect to Wi-Fi?",
+    "exit_code": 0,
+    "expected_source": "wifi.md",
+    "source_found": true,
+    "passed": true,
+    "duration_ms": 947.73
+  },
+  {
+    "name": "ocr_help",
+    "question": "How do I extract text from an image?",
+    "exit_code": 0,
+    "expected_source": "ocr.md",
+    "source_found": true,
+    "passed": true,
+    "duration_ms": 888.55
+  },
+  {
+    "name": "performance_help",
+    "question": "Why is my desktop slow?",
+    "exit_code": 0,
+    "expected_source": "performance.md",
+    "source_found": true,
+    "passed": true,
+    "duration_ms": 864.96
+  },
+  {
+    "name": "display_help",
+    "question": "How do I rotate display orientation?",
+    "exit_code": 0,
+    "expected_source": "display.md",
+    "source_found": true,
+    "passed": true,
+    "duration_ms": 821.93
+  },
+  {
+    "name": "hybrid_fallback",
+    "question": "How do I connect to Wi-Fi?",
+    "exit_code": 0,
+    "expected_source": "wifi.md",
+    "source_found": true,
+    "passed": true,
+    "duration_ms": 810.15
+  },
+  {
+    "name": "trained_rag_policy",
+    "question": "Apps and the desktop lag while using local AI",
+    "exit_code": 0,
+    "expected_source": "performance.md",
+    "source_found": true,
+    "passed": true,
+    "duration_ms": 903.39
+  },
+  {
+    "name": "aie_retrieval",
+    "exit_code": 0,
+    "passed": true
+  },
+  {
+    "name": "aie_retrieval_holdout",
+    "exit_code": 0,
+    "passed": true
+  }
+]

@@ -1,4 +1,5 @@
 from .safety import SafetyLevel, confirm, evaluate_argv
+import pytest
 
 
 def test_read_only_commands_are_safe() -> None:
@@ -38,3 +39,26 @@ def test_confirmation_prompt_does_not_duplicate_the_default_marker() -> None:
 
 def test_unknown_privileged_commands_are_blocked() -> None:
     assert evaluate_argv(["sudo", "sh", "-c", "something"]).level is SafetyLevel.BLOCK
+
+
+@pytest.mark.parametrize("argv", [
+    ["nmcli", "connection", "delete", "home"],
+    ["nmcli", "networking", "off"],
+    ["nmcli", "device", "disconnect", "wlan0"],
+    ["nmcli", "networking", "connectivity", "check"],
+    ["apt-cache", "gencaches"],
+    ["ls", "|", "sh"],
+    ["sudo", "apt", "install", "vlc", ";", "reboot"],
+    ["ls", "\x00"],
+])
+def test_mutations_and_composed_commands_are_not_auto_safe(argv):
+    assert evaluate_argv(argv).level is SafetyLevel.BLOCK
+
+
+@pytest.mark.parametrize("argv", [
+    ["nmcli", "general", "status"],
+    ["nmcli", "device", "wifi", "list"],
+    ["apt-cache", "search", "vlc"],
+])
+def test_reviewed_information_queries_remain_safe(argv):
+    assert evaluate_argv(argv).level is SafetyLevel.SAFE

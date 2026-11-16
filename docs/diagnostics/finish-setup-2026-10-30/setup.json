@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "steps": [
+    {
+      "name": "network",
+      "argv": [
+        "/usr/bin/python3",
+        "-c",
+        "import socket; socket.getaddrinfo('pypi.org',443); print('PyPI DNS resolved')"
+      ],
+      "timeout_seconds": 10,
+      "started_utc": "2026-10-30T17:21:09.001149+00:00",
+      "log": "network.log",
+      "status": "failed",
+      "exit_code": 1,
+      "finished_utc": "2026-10-30T17:21:09.368120+00:00"
+    }
+  ],
+  "ready": false,
+  "limits": "Setup does not validate microphone recognition, independent research labels or a bootable ISO."
+}

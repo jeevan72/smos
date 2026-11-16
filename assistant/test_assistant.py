@@ -256,3 +256,25 @@ def test_ollama_provider_explains_missing_model(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setattr(providers_module.subprocess, "run", lambda *_, **__: Result())
     with pytest.raises(RuntimeError, match="ollama pull qwen3.5:0.8b"):
         OllamaProvider("qwen3.5:0.8b").answer("hello", "local guide", "beginner")
+
+
+def test_assistant_learns_and_retrieves_experience(tmp_path: Path) -> None:
+    learned_dir = tmp_path / "learned"
+    assistant = SimpleModeAssistant(str(KNOWLEDGE), provider=ExtractiveProvider(), learned_dir=learned_dir)
+    file_path = assistant.learn("hyprland stutter: disable cava in quickshell", topic="Hyprland Stutter")
+    assert file_path.is_file()
+    assert "disable cava in quickshell" in file_path.read_text(encoding="utf-8")
+
+    results = assistant.rag.search("hyprland stutter")
+    assert len(results) > 0
+    assert "hyprland_stutter" in results[0].document
+    assert results[0].score >= 0.35
+
+
+def test_assistant_interactive_learn_process(tmp_path: Path) -> None:
+    learned_dir = tmp_path / "learned"
+    assistant = SimpleModeAssistant(str(KNOWLEDGE), provider=ExtractiveProvider(), learned_dir=learned_dir)
+    status = assistant.process("learn hyprland stutter: disable cava visualizer")
+    assert status is True
+    assert assistant.history[-1]["status"] == "learned"
+    assert (learned_dir / "hyprland_stutter.md").is_file()

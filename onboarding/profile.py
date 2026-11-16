@@ -28,6 +28,12 @@ class Profile:
     high_contrast: bool = False
 
     def __post_init__(self) -> None:
+        if type(self.high_contrast) is not bool:
+            raise ValueError("High contrast must be a boolean")
+        if type(self.schema_version) is not int:
+            raise ValueError("Profile schema must be an integer")
+        if not isinstance(self.selected_software, (tuple, list)):
+            raise ValueError("Selected software must be a list of identifiers")
         if self.user_type not in USER_TYPES:
             raise ValueError(f"Unsupported user type: {self.user_type}")
         if self.desktop_style not in DESKTOP_STYLES:
@@ -36,7 +42,7 @@ class Profile:
             raise ValueError(f"Unsupported desktop environment: {self.desktop_environment}")
         if self.schema_version != 1:
             raise ValueError(f"Unsupported profile schema: {self.schema_version}")
-        if any(not item or any(char not in "abcdefghijklmnopqrstuvwxyz0123456789-_" for char in item) for item in self.selected_software):
+        if any(not isinstance(item, str) or not item or any(char not in "abcdefghijklmnopqrstuvwxyz0123456789-_" for char in item) for item in self.selected_software):
             raise ValueError("Invalid software identifier")
 
     def to_dict(self) -> dict[str, object]:
@@ -61,15 +67,20 @@ def load_profile(home: Path | None = None) -> Profile | None:
         return None
     with path.open(encoding="utf-8") as handle:
         data = json.load(handle)
+    if not isinstance(data, dict):
+        raise ValueError("Profile must be a JSON object")
+    selected = data.get("selected_software", [])
+    if not isinstance(selected, list):
+        raise ValueError("Selected software must be a list of identifiers")
     return Profile(
-        user_type=str(data["user_type"]),
-        desktop_style=str(data["desktop_style"]),
-        selected_software=tuple(str(item) for item in data.get("selected_software", [])),
-        desktop_environment=str(data.get("desktop_environment", "gnome")),
-        schema_version=int(data.get("schema_version", 1)),
+        user_type=data["user_type"],
+        desktop_style=data["desktop_style"],
+        selected_software=tuple(selected),
+        desktop_environment=data.get("desktop_environment", "gnome"),
+        schema_version=data.get("schema_version", 1),
         adapter_version=str(data.get("adapter_version", "1")),
         applied_at=str(data.get("applied_at", "")),
-        high_contrast=bool(data.get("high_contrast", False)),
+        high_contrast=data.get("high_contrast", False),
     )
 
 

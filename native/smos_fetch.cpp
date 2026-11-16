@@ -9,6 +9,9 @@
 #include <arpa/inet.h>
 #include <sys/socket.h>
 #include <netdb.h>
+#include <fcntl.h>
+#include <poll.h>
+#include <cerrno>
 
 static std::string get_uptime_str() {
     struct sysinfo info;
@@ -71,24 +74,29 @@ static std::string get_ai_status() {
     int sock = socket(AF_INET, SOCK_STREAM, 0);
     if (sock < 0) return "AIE Local Engine Ready";
 
-    struct sockaddr_in serv_addr;
+    struct sockaddr_in serv_addr{};
     serv_addr.sin_family = AF_INET;
     serv_addr.sin_port = htons(11434);
     serv_addr.sin_addr.s_addr = inet_addr("127.0.0.1");
 
-    // Fast non-blocking / short timeout check (5ms)
-    struct timeval tv;
-    tv.tv_sec = 0;
-    tv.tv_usec = 50000;
-    setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, (const char*)&tv, sizeof tv);
-    setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, (const char*)&tv, sizeof tv);
-
-    if (connect(sock, (struct sockaddr *)&serv_addr, sizeof(serv_addr)) >= 0) {
-        close(sock);
-        return "Ollama Active (qwen2.5-coder:3b)";
+    // Receive/send timeouts do not give a precise connect budget. A
+    // non-blocking probe keeps this terminal status command responsive.
+    int flags = fcntl(sock, F_GETFL, 0);
+    bool active = false;
+    if (flags >= 0 && fcntl(sock, F_SETFL, flags | O_NONBLOCK) == 0) {
+        int result = connect(sock, (struct sockaddr *)&serv_addr, sizeof(serv_addr));
+        active = result == 0;
+        if (!active && errno == EINPROGRESS) {
+            pollfd descriptor{sock, POLLOUT, 0};
+            if (poll(&descriptor, 1, 5) > 0) {
+                int error = 0;
+                socklen_t size = sizeof(error);
+                active = getsockopt(sock, SOL_SOCKET, SO_ERROR, &error, &size) == 0 && error == 0;
+            }
+        }
     }
     close(sock);
-    return "AIE Local Engine Ready";
+    return active ? "Ollama Active" : "AIE Local Engine Ready";
 }
 
 int main() {

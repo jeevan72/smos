@@ -1,0 +1,59 @@
+--- a/modules/ii/overview/Overview.qml
++++ b/modules/ii/overview/Overview.qml
+@@ -93,10 +93,10 @@
+             spacing: -8
+ 
+             Behavior on opacity {
+-                NumberAnimation { duration: 300; easing.type: Easing.OutCubic }
++                NumberAnimation { duration: 100; easing.type: Easing.OutCubic }
+             }
+             Behavior on scale {
+-                NumberAnimation { duration: 400; easing.type: Easing.BezierSpline; easing.bezierCurve: Appearance.animationCurves.expressiveDefaultSpatial }
++                NumberAnimation { duration: 100; easing.type: Easing.OutCubic }
+             }
+ 
+             Keys.onPressed: event => {
+@@ -179,6 +179,12 @@
+ 
+         function toggle() {
+             GlobalStates.overviewOpen = !GlobalStates.overviewOpen;
++        }
++        // Read-only timing probe used by SimpleMode's desktop benchmark.
++        function performanceStatus(): string {
++            return JSON.stringify({open: GlobalStates.overviewOpen,
++                opacity: columnLayout.opacity, scale: columnLayout.scale,
++                results: LauncherSearch.results.length, apps: AppSearch.list.length});
+         }
+         function shortcutsStatus(): string {
+             return JSON.stringify({open: GlobalStates.overviewOpen, query: LauncherSearch.query, count: HyprlandKeybinds.keybinds.keybinds?.length, results: LauncherSearch.results.length});
+--- a/modules/ii/overview/SearchWidget.qml
++++ b/modules/ii/overview/SearchWidget.qml
+@@ -116,7 +116,7 @@
+         Behavior on implicitHeight {
+             id: searchHeightBehavior
+             enabled: GlobalStates.overviewOpen && root.showResults
+-            animation: Appearance.animation.elementMove.numberAnimation.createObject(this)
++            NumberAnimation { duration: 100; easing.type: Easing.OutCubic }
+         }
+ 
+         ColumnLayout {
+--- a/services/LauncherSearch.qml
++++ b/services/LauncherSearch.qml
+@@ -410,7 +410,7 @@
+                         entry.execute();
+                     else {
+                         // Probably needs more proper escaping, but this will do for now
+-                        Quickshell.execDetached(["bash", '-c', `${Config.options.apps.terminal} -e '${StringUtils.shellSingleQuoteEscape(entry.command.join(' '))}'`]);
++                        Quickshell.execDetached(["bash", '-c', `${Config.options.apps.terminal} -e ${entry.command.map(arg => "'" + StringUtils.shellSingleQuoteEscape(arg) + "'").join(" ")}`]);
+                     }
+                 },
+                 comment: entry.comment,
+@@ -426,7 +426,7 @@
+                             if (!action.runInTerminal)
+                                 action.execute();
+                             else {
+-                                Quickshell.execDetached(["bash", '-c', `${Config.options.apps.terminal} -e '${StringUtils.shellSingleQuoteEscape(action.command.join(' '))}'`]);
++                                Quickshell.execDetached(["bash", '-c', `${Config.options.apps.terminal} -e ${action.command.map(arg => "'" + StringUtils.shellSingleQuoteEscape(arg) + "'").join(" ")}`]);
+                             }
+                         }
+                     });

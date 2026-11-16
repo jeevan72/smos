@@ -28,6 +28,16 @@ if [ "$#" -gt 0 ] && [ "$1" = "ocr" ]; then
         --knowledge "${PROJECT_DIR}/knowledge" --mode "${MODE}" --provider "${PROVIDER}" ocr "$@"
 fi
 
+if [ "$#" -gt 0 ] && [ "$1" = "learn" ]; then
+    shift
+    if [ "$#" -lt 1 ]; then
+        printf '%s\n' "Usage: aie learn <lesson or topic: lesson>" >&2
+        exit 2
+    fi
+    exec "${PYTHON_BIN}" "${PROJECT_DIR}/assistant/assistant.py" \
+        --knowledge "${PROJECT_DIR}/knowledge" --mode "${MODE}" --provider "${PROVIDER}" learn "$@"
+fi
+
 if [ "$#" -gt 0 ]; then
     exec "${PYTHON_BIN}" "${PROJECT_DIR}/assistant/assistant.py" \
         --knowledge "${PROJECT_DIR}/knowledge" --mode "${MODE}" --provider "${PROVIDER}" --ask "$*"

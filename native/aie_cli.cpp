@@ -3,6 +3,7 @@
 #include <vector>
 #include <chrono>
 #include <cstring>
+#include <cerrno>
 #include <unistd.h>
 #include <arpa/inet.h>
 #include <sys/socket.h>
@@ -24,6 +25,12 @@ static std::string json_escape(const std::string& s) {
         else if (c == '\n') out += "\\n";
         else if (c == '\r') out += "\\r";
         else if (c == '\t') out += "\\t";
+        else if (static_cast<unsigned char>(c) < 0x20) {
+            constexpr char hex[] = "0123456789abcdef";
+            out += "\\u00";
+            out += hex[(static_cast<unsigned char>(c) >> 4) & 0xf];
+            out += hex[static_cast<unsigned char>(c) & 0xf];
+        }
         else out += c;
     }
     return out;
@@ -56,6 +63,10 @@ int main(int argc, char* argv[]) {
         std::cerr << "Error: Cannot create socket.\n";
         return 1;
     }
+    // Bound an unresponsive local server instead of blocking the terminal.
+    timeval timeout{90, 0};
+    setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+    setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
 
     struct sockaddr_in serv_addr;
     serv_addr.sin_family = AF_INET;
@@ -70,7 +81,7 @@ int main(int argc, char* argv[]) {
 
     // Construct JSON payload
     std::string body = "{\"model\":\"qwen2.5-coder:3b\",\"prompt\":\"" + json_escape(query) + 
-                       "\",\"stream\":true,\"options\":{\"num_ctx\":2048},\"keep_alive\":-1}";
+                       "\",\"stream\":true,\"options\":{\"num_ctx\":2048},\"keep_alive\":\"5m\"}";
 
     std::string req = "POST /api/generate HTTP/1.1\r\n"
                       "Host: 127.0.0.1:11434\r\n"
@@ -78,7 +89,17 @@ int main(int argc, char* argv[]) {
                       "Content-Length: " + std::to_string(body.length()) + "\r\n"
                       "Connection: close\r\n\r\n" + body;
 
-    send(sock, req.c_str(), req.length(), 0);
+    size_t sent = 0;
+    while (sent < req.size()) {
+        ssize_t count = send(sock, req.data() + sent, req.size() - sent, MSG_NOSIGNAL);
+        if (count < 0 && errno == EINTR) continue;
+        if (count <= 0) {
+            std::cerr << "Error: Failed to send request to Ollama.\n";
+            close(sock);
+            return 1;
+        }
+        sent += static_cast<size_t>(count);
+    }
 
     // Read and stream response
     char buffer[4096];
@@ -91,6 +112,11 @@ int main(int argc, char* argv[]) {
         buffer[bytes_read] = '\0';
         for (ssize_t i = 0; i < bytes_read; ++i) {
             char c = buffer[i];
+            if (line_buf.size() >= 1024 * 1024) {
+                std::cerr << "Error: Ollama response line is too large.\n";
+                close(sock);
+                return 1;
+            }
             if (in_headers) {
                 line_buf += c;
                 if (line_buf.size() >= 4 && line_buf.substr(line_buf.size() - 4) == "\r\n\r\n") {
@@ -133,6 +159,10 @@ int main(int argc, char* argv[]) {
         }
     }
     close(sock);
+    if (bytes_read < 0) {
+        std::cerr << "Error: Ollama response failed or timed out.\n";
+        return 1;
+    }
 
     auto end_time = std::chrono::high_resolution_clock::now();
     double total_ms = std::chrono::duration<double, std::milli>(end_time - start_time).count();

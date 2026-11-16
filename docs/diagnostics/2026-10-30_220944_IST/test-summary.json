@@ -1,0 +1,32 @@
+{
+  "smos": {
+    "passed": 153,
+    "skipped": 12,
+    "failed": 0,
+    "duration_seconds": 17.32,
+    "command": "python3 -m pytest assistant onboarding tools/test_local_improvements.py -q"
+  },
+  "aie": {
+    "passed": 823,
+    "skipped": 2,
+    "failed": 0,
+    "duration_seconds": 66.21,
+    "command": "python3 -m pytest -q"
+  },
+  "combined": {
+    "passed": 976,
+    "skipped": 14,
+    "failed": 0
+  },
+  "workflow_smoke": {
+    "passed": 6,
+    "total": 6
+  },
+  "shell_checks": {
+    "installer_preflight": "passed",
+    "generated_launcher": "passed",
+    "setup_syntax": "passed",
+    "installer_syntax": "passed"
+  },
+  "scope": "Source-level and offline CLI validation. Not a full booted-OS certification; no real hybrid/Ollama or desktop interactive validation."
+}

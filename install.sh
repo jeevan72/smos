@@ -157,8 +157,8 @@ preflight_environment() {
         POLKIT_PKG="polkitd pkexec"
     fi
 
-    REQUIRED_PKGS="python3 python3-gi gir1.2-gtk-4.0 ${POLKIT_PKG} python3-pip python3-venv whiptail curl tar tesseract-ocr tesseract-ocr-eng"
-    OPTIONAL_PKGS="dialog git wget flatpak gnome-terminal gnome-shell-extensions gnome-shell-extension-dash-to-panel gnome-shell-extension-ubuntu-dock"
+    REQUIRED_PKGS="python3 python3-gi gir1.2-gtk-4.0 ${POLKIT_PKG} python3-pip python3-venv whiptail curl tar tesseract-ocr tesseract-ocr-eng gnome-software xdg-utils"
+    OPTIONAL_PKGS="dialog git wget flatpak gnome-terminal gnome-shell-extensions gnome-shell-extension-dash-to-panel gnome-shell-extension-ubuntu-dock gnome-software-plugin-snap gnome-software-plugin-flatpak snapd wine"
 }
 
 show_preflight() {
@@ -213,11 +213,28 @@ install_system_packages() {
     # shellcheck disable=SC2086
     sudo apt-get install -y ${REQUIRED_PKGS} || fail "Required package installation failed."
 
+    if command -v xdg-mime >/dev/null 2>&1; then
+        xdg-mime default gnome-software-local-file-packagekit.desktop \
+            application/vnd.debian.binary-package || true
+        xdg-mime default gnome-software-local-file-packagekit.desktop \
+            application/x-deb || true
+        xdg-mime default gnome-software-local-file-snap.desktop \
+            application/vnd.snap || true
+        for mime_type in application/vnd.flatpak application/vnd.flatpak.ref application/vnd.flatpak.repo; do
+            xdg-mime default gnome-software-local-file-flatpak.desktop "${mime_type}" || true
+        done
+    fi
+
     for pkg in ${OPTIONAL_PKGS}; do
         if ! sudo apt-get install -y "${pkg}" >/dev/null 2>&1; then
             ui_warn "Optional package unavailable: ${pkg}"
         fi
     done
+    if command -v flatpak >/dev/null 2>&1; then
+        flatpak remote-add --user --if-not-exists flathub \
+            https://dl.flathub.org/repo/flathub.flatpakrepo >/dev/null 2>&1 \
+            || ui_warn "Flathub could not be configured; add it later from Software settings."
+    fi
     ui_step "System packages ready"
 }
 
@@ -253,6 +270,9 @@ backup_user_state() {
     backup_user_file "simplemode-onboarding" "${SMOS_BIN_DIR}/simplemode-onboarding"
     backup_user_file "simplemode-wizard" "${SMOS_BIN_DIR}/simplemode-wizard"
     backup_user_file "simplemode-assistant" "${SMOS_BIN_DIR}/simplemode-assistant"
+    backup_user_file "simplemode-mcp" "${SMOS_BIN_DIR}/simplemode-mcp"
+    backup_user_file "simplemode-agents" "${SMOS_BIN_DIR}/simplemode-agents"
+    backup_user_file "simplemode-dictation" "${SMOS_BIN_DIR}/simplemode-dictation"
     backup_user_file "simplemode-ocr" "${SMOS_BIN_DIR}/simplemode-ocr"
     backup_user_file "ocr" "${SMOS_BIN_DIR}/ocr"
     backup_user_file "aie" "${SMOS_BIN_DIR}/aie"
@@ -260,7 +280,9 @@ backup_user_state() {
     backup_user_file "bashrc" "${HOME}/.bashrc"
     backup_user_file "profile" "${HOME}/.profile"
     backup_user_file "desktop-entry" "${SMOS_DESKTOP_DIR}/simplemode-onboarding.desktop"
+    backup_user_file "wine-desktop-entry" "${SMOS_DESKTOP_DIR}/simplemode-wine.desktop"
     backup_user_file "ocr-desktop-entry" "${SMOS_DESKTOP_DIR}/simplemode-ocr.desktop"
+    backup_user_file "center-autostart" "${HOME}/.config/autostart/simplemode-center.desktop"
     USER_STATE_BACKED_UP=true
 }
 
@@ -281,6 +303,9 @@ restore_user_state() {
     restore_user_file "simplemode-onboarding" "${SMOS_BIN_DIR}/simplemode-onboarding"
     restore_user_file "simplemode-wizard" "${SMOS_BIN_DIR}/simplemode-wizard"
     restore_user_file "simplemode-assistant" "${SMOS_BIN_DIR}/simplemode-assistant"
+    restore_user_file "simplemode-mcp" "${SMOS_BIN_DIR}/simplemode-mcp"
+    restore_user_file "simplemode-agents" "${SMOS_BIN_DIR}/simplemode-agents"
+    restore_user_file "simplemode-dictation" "${SMOS_BIN_DIR}/simplemode-dictation"
     restore_user_file "simplemode-ocr" "${SMOS_BIN_DIR}/simplemode-ocr"
     restore_user_file "ocr" "${SMOS_BIN_DIR}/ocr"
     restore_user_file "aie" "${SMOS_BIN_DIR}/aie"
@@ -288,7 +313,9 @@ restore_user_state() {
     restore_user_file "bashrc" "${HOME}/.bashrc"
     restore_user_file "profile" "${HOME}/.profile"
     restore_user_file "desktop-entry" "${SMOS_DESKTOP_DIR}/simplemode-onboarding.desktop"
+    restore_user_file "wine-desktop-entry" "${SMOS_DESKTOP_DIR}/simplemode-wine.desktop"
     restore_user_file "ocr-desktop-entry" "${SMOS_DESKTOP_DIR}/simplemode-ocr.desktop"
+    restore_user_file "center-autostart" "${HOME}/.config/autostart/simplemode-center.desktop"
 }
 
 cleanup() {
@@ -343,6 +370,9 @@ extract_and_validate_source() {
     [ -f "${STAGE_DIR}/onboarding/app.py" ] || fail "Source archive is missing onboarding files."
     [ -f "${STAGE_DIR}/aie" ] || fail "Source archive is missing the AI assistant launcher."
     [ -f "${STAGE_DIR}/assistant/ocr.py" ] || fail "Source archive is missing OCR support."
+    [ -f "${STAGE_DIR}/tools/agent_ready.py" ] || fail "Source archive is missing agent support."
+    [ -f "${STAGE_DIR}/tools/dictation.py" ] || fail "Source archive is missing dictation support."
+    [ -f "${STAGE_DIR}/assistant/mcp_server.py" ] || fail "Source archive is missing MCP support."
     [ -f "${STAGE_DIR}/requirements.txt" ] || fail "Source archive is missing runtime requirements."
     chmod +x \
         "${STAGE_DIR}/simplemode-onboarding" \
@@ -356,10 +386,19 @@ extract_and_validate_source() {
 
 prepare_python_environment() {
     ui_info "Preparing the SimpleMode Python environment..."
-    python3 -m venv "${STAGE_DIR}/venv" || fail "Could not create the SimpleMode Python environment."
+    # GTK's PyGObject binding is supplied by python3-gi, not requirements.txt.
+    python3 -m venv --system-site-packages "${STAGE_DIR}/venv" || fail "Could not create the SimpleMode Python environment."
     "${STAGE_DIR}/venv/bin/pip" install --quiet --upgrade pip || fail "Could not update pip."
     "${STAGE_DIR}/venv/bin/pip" install --quiet -r "${STAGE_DIR}/requirements.txt" \
         || fail "Could not install Python dependencies."
+    if [ "${SMOS_BUILD_RAG_NATIVE:-0}" = "1" ]; then
+        "${STAGE_DIR}/venv/bin/python" "${STAGE_DIR}/tools/build_rag_native.py" \
+            || ui_info "Native index build failed; using the Python indexer."
+    fi
+    if [ "${SMOS_INSTALL_HYBRID:-0}" = "1" ]; then
+        "${STAGE_DIR}/venv/bin/pip" install --quiet -r "${STAGE_DIR}/requirements-hybrid.txt" \
+            || fail "Could not install optional hybrid dependencies; retry without SMOS_INSTALL_HYBRID."
+    fi
     ui_step "Python environment ready"
 }
 
@@ -421,6 +460,29 @@ exec "${SMOS_INSTALL_ROOT}/venv/bin/python" "${SMOS_INSTALL_ROOT}/assistant/assi
     --mode "\$MODE" "\$@"
 EOF
 
+    cat > "${SMOS_BIN_DIR}/simplemode-agents" <<EOF
+#!/bin/sh
+set -eu
+exec python3 "${SMOS_INSTALL_ROOT}/tools/agent_ready.py" "\$@"
+EOF
+
+    cat > "${SMOS_BIN_DIR}/simplemode-mcp" <<EOF
+#!/bin/sh
+set -e
+export SIMPLEMODE_INSTALL_ROOT="${SMOS_INSTALL_ROOT}"
+export SIMPLEMODE_KNOWLEDGE_DIR="\${SIMPLEMODE_KNOWLEDGE_DIR:-${SMOS_INSTALL_ROOT}/knowledge}"
+exec "\${SIMPLEMODE_MCP_PYTHON:-${SMOS_INSTALL_ROOT}/venv/bin/python}" "${SMOS_INSTALL_ROOT}/assistant/mcp_server.py"
+EOF
+
+    cat > "${SMOS_BIN_DIR}/simplemode-dictation" <<EOF
+#!/bin/sh
+set -e
+if [ "\$#" -eq 0 ]; then
+    set -- launch
+fi
+exec "${SMOS_INSTALL_ROOT}/venv/bin/python" "${SMOS_INSTALL_ROOT}/tools/dictation.py" "\$@"
+EOF
+
     cat > "${SMOS_BIN_DIR}/simplemode-ocr" <<EOF
 #!/bin/sh
 set -e
@@ -462,6 +524,15 @@ EOF
     cat > "${SMOS_BIN_DIR}/simplemode-center" <<EOF
 #!/bin/sh
 set -e
+if [ "\$#" -eq 1 ]; then
+    case "\$1" in
+        --toggle|--shortcuts)
+            if gapplication action org.simplemode.Hub "\${1#--}" 2>/dev/null; then
+                exit 0
+            fi
+            ;;
+    esac
+fi
 export PYTHONPATH="${SMOS_INSTALL_ROOT}:\${PYTHONPATH:-}"
 exec "${SMOS_INSTALL_ROOT}/venv/bin/python" -m onboarding.hub "\$@"
 EOF
@@ -488,6 +559,9 @@ EOF
         "${SMOS_BIN_DIR}/simplemode-onboarding" \
         "${SMOS_BIN_DIR}/simplemode-wizard" \
         "${SMOS_BIN_DIR}/simplemode-assistant" \
+        "${SMOS_BIN_DIR}/simplemode-mcp" \
+        "${SMOS_BIN_DIR}/simplemode-agents" \
+        "${SMOS_BIN_DIR}/simplemode-dictation" \
         "${SMOS_BIN_DIR}/simplemode-ocr" \
         "${SMOS_BIN_DIR}/ocr" \
         "${SMOS_BIN_DIR}/aie" \
@@ -552,6 +626,17 @@ Keywords=SimpleMode;setup;onboarding;desktop;
 EOF
 
     center_exec=$(printf '%s' "${SMOS_BIN_DIR}/simplemode-center" | sed 's/[\\ ]/\\\\&/g')
+    mkdir -p "${HOME}/.config/autostart"
+    cat > "${HOME}/.config/autostart/simplemode-center.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=SimpleMode app center
+Exec=${center_exec} --background
+TryExec=${center_exec}
+OnlyShowIn=GNOME;Unity;
+X-GNOME-Autostart-enabled=true
+Terminal=false
+EOF
     cat > "${SMOS_DESKTOP_DIR}/simplemode-center.desktop" <<EOF
 [Desktop Entry]
 Type=Application
@@ -582,12 +667,30 @@ MimeType=image/png;image/jpeg;image/tiff;image/bmp;image/webp;
 Keywords=OCR;Tesseract;image;text;scan;
 EOF
 
+    cat > "${SMOS_DESKTOP_DIR}/simplemode-wine.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Windows application (Wine)
+Comment=Run a Windows installer or application with Wine
+Exec=wine %f
+TryExec=wine
+Icon=application-x-ms-dos-executable
+Terminal=false
+NoDisplay=true
+MimeType=application/x-ms-dos-executable;application/x-msdownload;application/x-msdos-program;application/vnd.microsoft.portable-executable;
+EOF
+    if command -v wine >/dev/null 2>&1 && command -v xdg-mime >/dev/null 2>&1; then
+        for mime_type in application/x-ms-dos-executable application/x-msdownload application/x-msdos-program application/vnd.microsoft.portable-executable; do
+            xdg-mime default simplemode-wine.desktop "${mime_type}" || true
+        done
+    fi
+
     if command -v update-desktop-database >/dev/null 2>&1; then
         update-desktop-database "${SMOS_DESKTOP_DIR}" >/dev/null 2>&1 || true
     fi
     if command -v gsettings >/dev/null 2>&1 && [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
         gsettings set org.gnome.shell favorite-apps \
-            "['simplemode-center.desktop', 'simplemode-onboarding.desktop', 'firefox.desktop', 'org.gnome.Nautilus.desktop', 'org.gnome.Terminal.desktop', 'org.gnome.Settings.desktop']" \
+            "['simplemode-center.desktop', 'simplemode-onboarding.desktop', 'org.gnome.Software.desktop', 'firefox.desktop', 'org.gnome.Nautilus.desktop', 'org.gnome.Terminal.desktop', 'org.gnome.Settings.desktop']" \
             >/dev/null 2>&1 || true
     fi
     ui_step "Desktop entry installed"
@@ -602,6 +705,11 @@ run_smoke_checks() {
     [ -x "${SMOS_BIN_DIR}/simplemode-onboarding" ] || fail "Onboarding launcher is not executable."
     [ -x "${SMOS_BIN_DIR}/simplemode-wizard" ] || fail "Wizard launcher is not executable."
     [ -x "${SMOS_BIN_DIR}/simplemode-assistant" ] || fail "Assistant launcher is not executable."
+    [ -x "${SMOS_BIN_DIR}/simplemode-mcp" ] || fail "MCP launcher is not executable."
+    [ -f "${SMOS_INSTALL_ROOT}/tools/dictation.py" ] || fail "Missing dictation support after install."
+    [ -x "${SMOS_BIN_DIR}/simplemode-dictation" ] || fail "Dictation launcher is not executable."
+    "${SMOS_BIN_DIR}/simplemode-dictation" --help >/dev/null \
+        || fail "Dictation launcher smoke check failed."
     [ -x "${SMOS_BIN_DIR}/simplemode-ocr" ] || fail "OCR launcher is not executable."
     [ -x "${SMOS_BIN_DIR}/ocr" ] || fail "Global OCR command is not executable."
     [ -x "${SMOS_BIN_DIR}/aie" ] || fail "AI assistant launcher is not executable."
@@ -720,4 +828,4 @@ printf "%b\n" "${YELLOW}Launch commands:${RC}"
 printf "  %s\n" "${SMOS_BIN_DIR}/simplemode-onboarding"
 printf "  %s\n" "${SMOS_BIN_DIR}/simplemode-wizard"
 printf "  simplemode"
-printf "%b\n" "${YELLOW}Pinned install: SMOS_REF=<git-commit> SMOS_SHA256=<sha256> curl -fsSL https://raw.githubusercontent.com/jeevan72/smos/main/install.sh | sh${RC}"
+printf "%b\n" "${YELLOW}Pinned install: curl -fsSL https://raw.githubusercontent.com/jeevan72/smos/main/install.sh | SMOS_REF=<git-commit> SMOS_SHA256=<sha256> sh${RC}"

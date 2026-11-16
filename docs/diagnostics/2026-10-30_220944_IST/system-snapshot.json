@@ -1,0 +1,231 @@
+{
+  "timestamp": "2026-10-30T22:09:44.883058+05:30",
+  "collection_finished": "2026-10-30T22:09:47.221229+05:30",
+  "scope": "Read-only diagnostic snapshot during project tests. Not a bootable backup or full OS snapshot.",
+  "limitations": "Process listing is limited to this execution namespace; system RAM/load can reflect the host. Desktop IPC and loopback services may be blocked.",
+  "commands": {
+    "kernel": {
+      "argv": [
+        "uname",
+        "-srmo"
+      ],
+      "exit_code": 0,
+      "stdout": "Linux 7.0.0-38-generic x86_64 GNU/Linux\n",
+      "stderr": ""
+    },
+    "uptime": {
+      "argv": [
+        "uptime"
+      ],
+      "exit_code": 0,
+      "stdout": " 22:09:44 up 43 min,  1 user,  load average: 2.53, 2.19, 2.47\n",
+      "stderr": ""
+    },
+    "cpu_count": {
+      "argv": [
+        "nproc"
+      ],
+      "exit_code": 0,
+      "stdout": "8\n",
+      "stderr": ""
+    },
+    "memory": {
+      "argv": [
+        "free",
+        "-h"
+      ],
+      "exit_code": 0,
+      "stdout": "               total        used        free      shared  buff/cache   available\nMem:            10Gi       5.4Gi       293Mi       1.0Gi       6.6Gi       5.5Gi\nSwap:          1.9Gi       225Mi       1.6Gi\n",
+      "stderr": ""
+    },
+    "disk": {
+      "argv": [
+        "df",
+        "-h",
+        "/"
+      ],
+      "exit_code": 0,
+      "stdout": "Filesystem      Size  Used Avail Use% Mounted on\n/dev/sda5       105G   72G   28G  72% /\n",
+      "stderr": ""
+    },
+    "vmstat": {
+      "argv": [
+        "vmstat",
+        "1",
+        "3"
+      ],
+      "exit_code": 0,
+      "stdout": "procs -----------memory---------- ---swap-- -----io---- -system-- -------cpu-------\n r  b   swpd   free   buff  cache   si   so    bi    bo   in   cs us sy id wa st gu\n 3  0 230648 300512 204348 6671032   10   81  2423  4315 8178   10 21  5 71  2  0  0\n 3  0 230648 300580 204348 6671848    0    0   804     0 5506 5696 21  3 74  2  0  0\n 4  0 230648 268876 204356 6694232    0    0  1816   196 6443 6978 23  4 71  2  0  0\n",
+      "stderr": ""
+    },
+    "processes": {
+      "argv": [
+        "ps",
+        "-eo",
+        "pid,ppid,comm,pcpu,pmem,rss",
+        "--sort=-pcpu"
+      ],
+      "exit_code": 0,
+      "stdout": "    PID    PPID COMMAND         %CPU %MEM   RSS\n      2       1 python3          6.3  0.1 15120\n      1       0 codex            0.8  0.1 19928\n     10       2 ps               0.0  0.0  4152",
+      "stderr": ""
+    },
+    "failed_services": {
+      "argv": [
+        "systemctl",
+        "--failed",
+        "--no-pager"
+      ],
+      "exit_code": 1,
+      "stdout": "",
+      "stderr": "Failed to connect to system scope bus via local transport: Operation not permitted (consider using --machine=<user>@.host --user to connect to bus of other user)\n"
+    },
+    "hyprland_version": {
+      "argv": [
+        "hyprctl",
+        "version"
+      ],
+      "exit_code": 2,
+      "stdout": "Couldn't set socket timeout (2)\n",
+      "stderr": ""
+    },
+    "cursor_runtime": {
+      "argv": [
+        "hyprctl",
+        "getoption",
+        "cursor:no_hardware_cursors"
+      ],
+      "exit_code": 2,
+      "stdout": "Couldn't set socket timeout (2)\n",
+      "stderr": ""
+    },
+    "monitors": {
+      "argv": [
+        "hyprctl",
+        "monitors"
+      ],
+      "exit_code": 2,
+      "stdout": "Couldn't set socket timeout (2)\n",
+      "stderr": ""
+    },
+    "ollama_models": {
+      "argv": [
+        "ollama",
+        "list"
+      ],
+      "exit_code": 1,
+      "stdout": "",
+      "stderr": "Error: Head \"http://127.0.0.1:11434/\": dial tcp 127.0.0.1:11434: socket: operation not permitted\n"
+    },
+    "installer_preflight": {
+      "argv": [
+        "sh",
+        "tests/test_install.sh"
+      ],
+      "exit_code": 0,
+      "stdout": "installer preflight tests passed\n",
+      "stderr": ""
+    },
+    "launcher_syntax": {
+      "argv": [
+        "sh",
+        "tests/test_generated_launchers.sh"
+      ],
+      "exit_code": 0,
+      "stdout": "generated launcher syntax test passed\n",
+      "stderr": ""
+    },
+    "setup_syntax": {
+      "argv": [
+        "bash",
+        "-n",
+        "setup.sh",
+        "chroot-setup.sh"
+      ],
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    "installer_syntax": {
+      "argv": [
+        "sh",
+        "-n",
+        "install.sh"
+      ],
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    "desktop_screenshot": {
+      "argv": [
+        "grim",
+        "/home/j/Desktop/smos/smos/docs/diagnostics/2026-10-30_220944_IST/desktop.png"
+      ],
+      "exit_code": 1,
+      "stdout": "",
+      "stderr": "failed to create display\n",
+      "captured": false
+    }
+  },
+  "memory_kib": {
+    "MemTotal": 11505996,
+    "MemAvailable": 5768592,
+    "SwapTotal": 1953788,
+    "SwapFree": 1723140
+  },
+  "namespace": {
+    "pid": "pid:[4026532965]",
+    "mnt": "mnt:[4026532961]",
+    "net": "net:[4026532966]"
+  },
+  "desktop_config": {
+    "no_hardware_cursors": [
+      "false"
+    ],
+    "sensitivity": [
+      "0"
+    ],
+    "accel_profile": [
+      "flat"
+    ],
+    "min_refresh_rate": [
+      "60"
+    ]
+  },
+  "desktop_logs": [
+    {
+      "path": "/run/user/1000/hypr/dd220efe7b1e292415bd0ea7161f63df9c95bfd3_1793375846_555863671/hyprland.log",
+      "total_bytes": 9627449,
+      "sample_bytes": 262144,
+      "cursor_blit_failures_in_tail": 1038,
+      "framebuffer_failures_in_tail": 1038,
+      "last_lines": [
+        "DEBUG from aquamarine ]: drm: Cursor buffer imported into KMS with id 155",
+        "DEBUG from aquamarine ]: drm: Cursor buffer imported into KMS with id 152",
+        "DEBUG from aquamarine ]: drm: Cursor buffer imported into KMS with id 152",
+        "DEBUG from aquamarine ]: drm: Cursor buffer imported into KMS with id 155",
+        "DEBUG from aquamarine ]: drm: Cursor buffer imported into KMS with id 155",
+        "DEBUG from aquamarine ]: drm: Cursor buffer imported into KMS with id 152",
+        "DEBUG from aquamarine ]: drm: Cursor buffer imported into KMS with id 152",
+        "DEBUG from aquamarine ]: [libinput] event5  - button state: touch 0 from BUTTON_STATE_AREA    event BUTTON_EVENT_UP          to BUTTON_STATE_NONE   ",
+        "",
+        "DEBUG from aquamarine ]: [libinput] event5  - gesture: [1fg] event GESTURE_STATE_POINTER_MOTION \u2192 GESTURE_EVENT_END \u2192 GESTURE_STATE_NONE",
+        "",
+        "DEBUG from aquamarine ]: [libinput] event5  - tap: touch 0 (TOUCH_END), tap state TAP_STATE_DEAD \u2192 TAP_EVENT_RELEASE \u2192 TAP_STATE_IDLE",
+        "",
+        "DEBUG from aquamarine ]: drm: Cursor buffer imported into KMS with id 155",
+        "DEBUG from aquamarine ]: drm: Cursor buffer imported into KMS with id 152",
+        "DEBUG from aquamarine ]: drm: Cursor buffer imported into KMS with id 152"
+      ]
+    }
+  ],
+  "packages_available": {
+    "haystack": false,
+    "fastembed": false,
+    "onnxruntime": false,
+    "torch": false,
+    "transformers": false,
+    "peft": false,
+    "pytest": true,
+    "gi": true
+  }
+}

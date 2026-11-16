@@ -1,0 +1,45 @@
+╭────────────────────────── ⚡ Performance Profiler ───────────────────────────╮
+│ AIE Intensive Latency & Delay Benchmark                                      │
+│ Profiling micro-delays, p95 latencies, and throughput across all engine      │
+│ components                                                                   │
+╰──────────────────────────────────────────────────────────────────────────────╯
+                 ⏱️ Component Latency Benchmarks (Delay Times)                  
+╭────────┬────────┬────────┬────────┬────────┬────────┬───────┬────────┬───────╮
+│ Pipel… │        │        │   Mean │    p50 │        │       │ Target │       │
+│ Compo… │ Itera… │    Min │  (Avg) │ (Medi… │    p95 │   p99 │ Budget │ Stat… │
+├────────┼────────┼────────┼────────┼────────┼────────┼───────┼────────┼───────┤
+│ Cold   │     10 │ 109.8… │ 118.6… │ 117.2… │ 124.3… │ 124.… │ < 60.0 │   ✗   │
+│ assis… │        │     ms │     ms │     ms │     ms │    ms │     ms │ FAIL  │
+│ import │        │        │        │        │        │       │        │       │
+│ FTS5   │    200 │  0.272 │  0.306 │  0.283 │  0.336 │ 0.509 │  < 1.0 │   ✓   │
+│ MMAP   │        │     ms │     ms │     ms │     ms │    ms │     ms │ PASS  │
+│ (8k    │        │        │        │        │        │       │        │       │
+│ synth… │        │        │        │        │        │       │        │       │
+│ docs)  │        │        │        │        │        │       │        │       │
+│ Safety │   1000 │  0.006 │  0.007 │  0.007 │  0.009 │ 0.017 │  < 0.5 │   ✓   │
+│ Gate   │        │     ms │     ms │     ms │     ms │    ms │ µs/su… │ PASS  │
+│ (eval… │        │        │        │        │        │       │        │       │
+│ Intent │    200 │  0.022 │  0.052 │  0.058 │  0.077 │ 0.128 │  < 2.0 │   ✓   │
+│ Class… │        │     ms │     ms │     ms │     ms │    ms │     ms │ PASS  │
+│ (dete… │        │        │        │        │        │       │        │       │
+│ Local  │    200 │  0.052 │  0.083 │  0.077 │  0.131 │ 0.170 │  < 5.0 │   ✓   │
+│ RAG    │        │     ms │     ms │     ms │     ms │    ms │     ms │ PASS  │
+│ Search │        │        │        │        │        │       │        │       │
+│ (cach… │        │        │        │        │        │       │        │       │
+│ spars… │        │        │        │        │        │       │        │       │
+│ Sessi… │    200 │  0.050 │  0.054 │  0.051 │  0.076 │ 0.092 │  < 1.0 │   ✓   │
+│ Slidi… │        │     ms │     ms │     ms │     ms │    ms │     ms │ PASS  │
+│ Window │        │        │        │        │        │       │        │       │
+│ (200   │        │        │        │        │        │       │        │       │
+│ turns) │        │        │        │        │        │       │        │       │
+│ Packa… │     50 │  2.451 │  3.363 │  2.611 │  3.018 │ 20.8… │ < 25.0 │   ✓   │
+│ Fast-… │        │     ms │     ms │     ms │     ms │    ms │     ms │ PASS  │
+│ (end-… │        │        │        │        │        │       │        │       │
+│ Local  │     30 │  2.581 │  8.253 │  7.410 │ 14.678 │ 22.5… │ < 80.0 │   ✓   │
+│ RAG    │        │     ms │     ms │     ms │     ms │    ms │     ms │ PASS  │
+│ Offli… │        │        │        │        │        │       │        │       │
+│ (end-… │        │        │        │        │        │       │        │       │
+╰────────┴────────┴────────┴────────┴────────┴────────┴───────┴────────┴───────╯
+Budgets are measured on this host. Synthetic FTS results do not predict 
+full-corpus latency.
+

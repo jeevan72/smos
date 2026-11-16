@@ -25,7 +25,10 @@ def evaluate_argv(argv: Sequence[str]) -> SafetyDecision:
     command = tuple(argv)
     if not command:
         return SafetyDecision(SafetyLevel.BLOCK, "No command was provided.")
-    joined = " ".join(command)
+    if any(not isinstance(token, str) or not token or "\x00" in token for token in command):
+        return SafetyDecision(SafetyLevel.BLOCK, "Command arguments must be non-empty text.")
+    if any(token in {";", "&&", "||", "|", ">", ">>", "<"} for token in command):
+        return SafetyDecision(SafetyLevel.BLOCK, "Shell-composed commands are not supported.")
     if any(token in {"rm", "dd", "mkfs", "wipefs", "shutdown", "reboot", "poweroff"} for token in command):
         return SafetyDecision(SafetyLevel.CONFIRM, "This action can remove data or change the system state.")
     if command[:3] in {
@@ -33,9 +36,25 @@ def evaluate_argv(argv: Sequence[str]) -> SafetyDecision:
         ("sudo", "nala", "install"), ("sudo", "nala", "remove"), ("sudo", "nala", "purge"), ("sudo", "nala", "update"), ("sudo", "nala", "upgrade"), ("sudo", "nala", "autoremove"),
     }:
         return SafetyDecision(SafetyLevel.CONFIRM, "This action changes installed software.")
-    if command[0] in {"nmcli", "apt-cache", "df", "ls", "pwd", "clear", "nautilus", "simplemode-assistant"}:
+    # NetworkManager also accepts mutating actions without sudo (via polkit).
+    # Allow reviewed read operations, never an executable's entire namespace.
+    if command[0] == "nmcli":
+        read_operations = {
+            ("general", "status"), ("general", "permissions"),
+            ("connection", "show"), ("device", "status"),
+            ("device", "show"), ("device", "wifi", "list"),
+            ("networking", "connectivity"),
+        }
+        if command[1:] in read_operations:
+            return SafetyDecision(SafetyLevel.SAFE, "This action only reads network information.")
+        return SafetyDecision(SafetyLevel.BLOCK, "Only reviewed NetworkManager read operations are supported.")
+    if command[0] == "apt-cache":
+        if len(command) >= 2 and command[1] in {"search", "show", "policy", "depends", "rdepends"}:
+            return SafetyDecision(SafetyLevel.SAFE, "This action reads package information.")
+        return SafetyDecision(SafetyLevel.BLOCK, "Only package information queries are supported.")
+    if command[0] in {"df", "ls", "pwd", "clear", "nautilus", "simplemode-assistant"}:
         return SafetyDecision(SafetyLevel.SAFE, "This action only opens information or a local tool.")
-    if "sudo" in command or " >" in joined or "|" in command:
+    if "sudo" in command:
         return SafetyDecision(SafetyLevel.BLOCK, "SimpleMode will not automatically run an unrecognised privileged or shell-composed command.")
     return SafetyDecision(SafetyLevel.BLOCK, "SimpleMode does not have a safety rule for this command yet.")
 

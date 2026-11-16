@@ -25,3 +25,26 @@ def test_unknown_backend_is_rejected() -> None:
         package_command("dnf", ("vlc",))
     with pytest.raises(ValueError, match="Unsupported package backend"):
         plan_install((), (), "dnf")
+
+
+@pytest.mark.parametrize("backend", ["apt", "pacman"])
+@pytest.mark.parametrize("package", ["--allow-unauthenticated", "-oDebug::RunScripts=1", "", "vlc;reboot", "/tmp/package.deb", None])
+def test_transaction_rejects_options_and_unreviewed_package_values(backend, package):
+    with pytest.raises(ValueError, match="Invalid package name"):
+        Transaction(backend, (package,)).argv("pkexec")
+
+
+def test_catalog_rejects_package_manager_option(tmp_path):
+    path = tmp_path / "catalog.toml"
+    path.write_text('''[[apps]]
+id="bad"
+name="bad"
+group="optional"
+description="invalid option"
+backend="apt"
+package="--allow-unauthenticated"
+probe="bad"
+state="optional"
+''')
+    with pytest.raises(ValueError, match="Invalid package name"):
+        load_catalog(path)

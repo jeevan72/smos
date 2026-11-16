@@ -1,0 +1,13 @@
+usage: audit_runner.py [-h] [--output OUTPUT] [--ocr-python OCR_PYTHON]
+
+Offline working-tree audit. Writes only to a new result directory and temp
+files. No installs, downloads, model generation, compositor changes, or
+generated commands. Each subprocess has a deadline; failures remain visible in
+logs and JSON.
+
+options:
+  -h, --help            show this help message and exit
+  --output OUTPUT
+  --ocr-python OCR_PYTHON
+                        Explicit alternate Python with Pillow for the optional
+                        OCR fixture

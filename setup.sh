@@ -79,9 +79,19 @@ sudo apt install -y \
     dialog \
     figlet \
     flatpak \
+    gnome-software \
+    gnome-software-plugin-snap \
+    gnome-software-plugin-flatpak \
+    snapd \
     toilet \
     tesseract-ocr \
     tesseract-ocr-eng || print_err "Failed to install some packages"
+
+if command -v flatpak >/dev/null 2>&1; then
+    flatpak remote-add --if-not-exists --user flathub \
+        https://dl.flathub.org/repo/flathub.flatpakrepo \
+        || print_info "Flathub could not be configured; add it later from Software settings"
+fi
 
 print_step "System packages installed"
 
@@ -92,10 +102,11 @@ echo ""
 echo -e "${BOLD}━━━ Step 2/4: Python Environment ━━━${NC}"
 
 if [ ! -d "${PROJECT_DIR}/venv" ]; then
-    python3 -m venv "${PROJECT_DIR}/venv"
+    python3 -m venv --system-site-packages "${PROJECT_DIR}/venv"
     print_step "Virtual environment created"
 else
-    print_info "Virtual environment already exists"
+    python3 -m venv --system-site-packages "${PROJECT_DIR}/venv"
+    print_info "Virtual environment refreshed with system GTK bindings"
 fi
 
 source "${PROJECT_DIR}/venv/bin/activate"
@@ -103,6 +114,15 @@ source "${PROJECT_DIR}/venv/bin/activate"
 pip install --upgrade pip -q 2>/dev/null
 
 pip install -q -r "${PROJECT_DIR}/requirements.txt"
+if [ "${SMOS_INSTALL_HYBRID:-0}" = "1" ]; then
+    pip install -q -r "${PROJECT_DIR}/requirements-hybrid.txt"
+fi
+
+if [ "${SMOS_BUILD_RAG_NATIVE:-0}" = "1" ]; then
+    python "${PROJECT_DIR}/tools/build_rag_native.py" || {
+        print_info "Native index build failed; using the Python indexer."
+    }
+fi
 
 print_step "Python packages installed (rapidfuzz, rich, markdown, pytesseract)"
 
@@ -121,6 +141,7 @@ chmod +x "${PROJECT_DIR}/chroot-setup.sh" 2>/dev/null || true
 chmod +x "${PROJECT_DIR}/run.sh" 2>/dev/null || true
 chmod +x "${PROJECT_DIR}/assistant/interceptor.py" 2>/dev/null || true
 chmod +x "${PROJECT_DIR}/simplemode-onboarding" 2>/dev/null || true
+chmod +x "${PROJECT_DIR}/simplemode-agents" 2>/dev/null || true
 
 # Add interceptor to ~/.bashrc if not already present
 BASHRC_FILE="${HOME}/.bashrc"

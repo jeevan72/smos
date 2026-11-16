@@ -1,0 +1,97 @@
+╭────────────────────────── 🤖 Assistant — local RAG ──────────────────────────╮
+│ Retrieved local guidance:                                                    │
+│                                                                              │
+│                                                                              │
+│ Source: /home/j/Desktop/smos/smos/knowledge/performance.md                   │
+│                                                                              │
+│ ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓ │
+│ ┃             Slow Linux desktop: performance troubleshooting              ┃ │
+│ ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ │
+│                                                                              │
+│ If the OS is slow, sluggish, lagging or freezing, inspect memory, swap, CPU  │
+│ load and free disk space before changing settings. The assistant collects    │
+│ free -h, uptime, df -h / and a bounded process listing on demand. A single   │
+│ snapshot suggests hypotheses; it does not establish the cause.               │
+│                                                                              │
+│ Close unused applications and compare responsiveness. Check whether swapping │
+│ coincides with freezes. If local AI inference coincides with high CPU or     │
+│ memory pressure, stop the current generation or select a smaller installed   │
+│ model. Avoid running several models concurrently. Do not disable swap or     │
+│ system services as a generic speed fix.                                      │
+│                                                                              │
+│ On GNOME, Settings > Accessibility offers Reduced Animation on supported     │
+│ versions. Review startup applications individually. Change one setting at a  │
+│ time and verify the same workload afterward. Do not clear system caches as a │
+│ routine performance fix.                                                     │
+│                                                                              │
+│ ──────────────────────────────────────────────────────────────────────────── │
+│ Source: /home/j/Desktop/smos/smos/knowledge/qwen.md                          │
+│                                                                              │
+│ ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓ │
+│ ┃                               Qwen in AIE                                ┃ │
+│ ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ │
+│                                                                              │
+│ Qwen is the local language model that AIE uses to turn retrieved Linux       │
+│ guides into a clear answer. AIE is configured to use qwen3.5:0.8b, a compact │
+│ model served locally by Ollama.                                              │
+│                                                                              │
+│                                                                              │
+│                             What Qwen does here                              │
+│                                                                              │
+│  1 AIE first finds relevant local documentation.                             │
+│  2 It sends that documentation and your question to Qwen.                    │
+│  3 Qwen explains the information in plain language.                          │
+│                                                                              │
+│ Qwen does not run shell commands by itself. Package changes and other system │
+│ actions must use AIE's separate safety checks and explicit confirmation.     │
+│                                                                              │
+│                                                                              │
+│                         Local and private by default                         │
+│                                                                              │
+│ The configured Qwen model runs through Ollama on this computer. AIE's local  │
+│ knowledge base and diagnostic context are sent to that local model, not to   │
+│ an online AI service.                                                        │
+│                                                                              │
+│                                                                              │
+│                                Model details                                 │
+│                                                                              │
+│ The configured model name is qwen3.5:0.8b. It is a compact model selected to │
+│ keep local responses practical on modest hardware. You can verify it is      │
+│ available with:                                                              │
+│                                                                              │
+│                                                                              │
+│  ollama list                                                                 │
+│                                                                              │
+│                                                                              │
+│ Use reviewed local documents without the model when needed:                  │
+│                                                                              │
+│                                                                              │
+│  AIE_PROVIDER=offline aie "your question"                                    │
+│                                                                              │
+│                                                                              │
+│ ──────────────────────────────────────────────────────────────────────────── │
+│ Current system state (diagnostic only): kernel: Linux 7.0.0-38-generic       │
+│                                                                              │
+│ disk usage: Filesystem      Size  Used Avail Use% Mounted on /dev/sda5       │
+│ 105G   72G   28G  72% /                                                      │
+│                                                                              │
+│ operating system: PRETTY_NAME="SimpleMode OS 1.0" NAME="SimpleMode OS"       │
+│ VERSION_ID="26.04" VERSION="1.0 (SiMod)" VERSION_CODENAME=resolute ID=ubuntu │
+│ ID_LIKE=debian HOME_URL="https://github.com/jeevan72/smos"                   │
+│ SUPPORT_URL="https://github.com/jeevan72/smos/issues"                        │
+│ BUG_REPORT_URL="https://github.com/jeevan72/smos/issues"                     │
+│ PRIVACY_POLICY_URL="https://www.ubuntu.com/legal/terms-and-policies/privacy- │
+│ policy" UBUNTU_CODENAME=resolute LOGO=ubuntu-logo                            │
+│                                                                              │
+│ memory: total        used        free      shared  buff/cache   available    │
+│ Mem:            10Gi       5.4Gi       403Mi       1.1Gi       6.5Gi         │
+│ 5.5Gi Swap:          1.9Gi       225Mi       1.6Gi                           │
+│                                                                              │
+│ system load: 22:10:48 up 44 min,  1 user,  load average: 2.50, 2.26, 2.48    │
+│                                                                              │
+│ CPU processes: PID COMMAND         %CPU %MEM 19 python3         89.1  0.3 2  │
+│ python3          2.4  0.1 1 codex            0.5  0.1 29 ps                  │
+│ 0.0  0.0                                                                     │
+╰──────────────────────────────────────────────────────────────────────────────╯
+Sources: /home/j/Desktop/smos/smos/knowledge/performance.md, 
+/home/j/Desktop/smos/smos/knowledge/qwen.md

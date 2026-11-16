@@ -1,0 +1,136 @@
+{
+  "cases": 12,
+  "top1_accuracy": 1.0,
+  "recall_at_3": 1.0,
+  "negative_rejection": null,
+  "median_ms": 0.22077150015320512,
+  "p95_ms": 0.3544669998518657,
+  "cached_median_ms": 0.0009845000477071153,
+  "cached_p95_ms": 0.0012099999366910197,
+  "results": [
+    {
+      "query": "wireless keeps dropping",
+      "topic": "wifi",
+      "results": [
+        "wifi"
+      ],
+      "top1_correct": true,
+      "recall_at_3": true
+    },
+    {
+      "query": "CUPS not detecting printer",
+      "topic": "printer",
+      "results": [
+        "printer",
+        "printer",
+        "printer"
+      ],
+      "top1_correct": true,
+      "recall_at_3": true
+    },
+    {
+      "query": "set executable permission",
+      "topic": "permissions",
+      "results": [
+        "permissions",
+        "permissions"
+      ],
+      "top1_correct": true,
+      "recall_at_3": true
+    },
+    {
+      "query": "where is disk usage shown",
+      "topic": "files",
+      "results": [
+        "files",
+        "terminal"
+      ],
+      "top1_correct": true,
+      "recall_at_3": true
+    },
+    {
+      "query": "rename a directory",
+      "topic": "files",
+      "results": [
+        "files",
+        "files"
+      ],
+      "top1_correct": true,
+      "recall_at_3": true
+    },
+    {
+      "query": "search for text in documents",
+      "topic": "files",
+      "results": [
+        "files"
+      ],
+      "top1_correct": true,
+      "recall_at_3": true
+    },
+    {
+      "query": "screen recording software",
+      "topic": "software",
+      "results": [
+        "software",
+        "software",
+        "software"
+      ],
+      "top1_correct": true,
+      "recall_at_3": true
+    },
+    {
+      "query": "software remove package",
+      "topic": "software",
+      "results": [
+        "software",
+        "software",
+        "software"
+      ],
+      "top1_correct": true,
+      "recall_at_3": true
+    },
+    {
+      "query": "Qwen local assistant model",
+      "topic": "qwen",
+      "results": [
+        "qwen",
+        "qwen",
+        "qwen"
+      ],
+      "top1_correct": true,
+      "recall_at_3": true
+    },
+    {
+      "query": "update security packages",
+      "topic": "updates",
+      "results": [
+        "updates",
+        "updates",
+        "updates"
+      ],
+      "top1_correct": true,
+      "recall_at_3": true
+    },
+    {
+      "query": "terminal history shortcuts",
+      "topic": "terminal",
+      "results": [
+        "terminal",
+        "terminal"
+      ],
+      "top1_correct": true,
+      "recall_at_3": true
+    },
+    {
+      "query": "find a wireless network",
+      "topic": "wifi",
+      "results": [
+        "wifi",
+        "wifi",
+        "wifi"
+      ],
+      "top1_correct": true,
+      "recall_at_3": true
+    }
+  ]
+}

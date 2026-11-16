@@ -1,0 +1,4 @@
+# Optional; deliberately excluded from the lightweight base install.
+# Bounds target Haystack 2.x/FastEmbed 0.x APIs; not a validated lockfile.
+haystack-ai>=2.9,<3
+fastembed>=0.6,<1

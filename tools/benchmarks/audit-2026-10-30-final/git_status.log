@@ -1,0 +1,86 @@
+ M README.md
+ M aie
+ M assistant/assistant.py
+ M assistant/ocr.py
+ M assistant/rag.py
+ M assistant/safety.py
+ M assistant/system_context.py
+ M assistant/test_assistant.py
+ M assistant/test_ocr.py
+ M assistant/test_safety.py
+ M chroot-setup.sh
+ M crates/aie-daemon/src/main.rs
+ M debian/branding/apply-live.sh
+ M debian/branding/generate_icons.py
+ M debian/branding/plymouth/simplemode/simplemode-white.png
+ M debian/branding/plymouth/simplemode/simplemode.png
+ M debian/packages.list
+ M docs/branding.md
+ M docs/deployment-state.md
+ M install.sh
+ M native/aie_cli.cpp
+ M native/smos_fetch.cpp
+ M onboarding/app.py
+ M onboarding/desktop.py
+ M onboarding/hub.py
+ M onboarding/profile.py
+ M onboarding/software.py
+ M onboarding/test_desktop.py
+ M onboarding/test_profile.py
+ M onboarding/test_software.py
+ M requirements.txt
+ M setup.sh
+?? assistant/hybrid_rag.py
+?? assistant/mcp_server.py
+?? assistant/rag_policy.py
+?? assistant/retrieval.py
+?? assistant/test_diagnostics_workflow.py
+?? assistant/test_hybrid_rag.py
+?? assistant/test_performance.py
+?? assistant/test_rag_native.py
+?? assistant/test_rag_policy.py
+?? config/
+?? crates/rag-native/
+?? debian/branding/icons/simplemode-login-white.png
+?? debian/branding/icons/simplemode-login-white.svg
+?? debian/branding/icons/simplemode-login.png
+?? debian/branding/icons/simplemode-login.svg
+?? docs/USER_GUIDE.md
+?? docs/ai-integration.md
+?? docs/benchmarks/
+?? docs/desktop-startup-2026-10-09.md
+?? docs/diagnostics/
+?? docs/hybrid-rag.md
+?? docs/keyboard-shortcuts-2026-10-09.md
+?? docs/performance-and-usability-2026-10-09.md
+?? docs/review-2026-10-07.md
+?? docs/rust-index-performance-2026-10-09.md
+?? knowledge/display.md
+?? knowledge/performance.md
+?? onboarding/layout.py
+?? onboarding/shortcuts.py
+?? onboarding/test_hub_performance.py
+?? onboarding/test_hub_shortcuts.py
+?? onboarding/test_responsive_layout.py
+?? requirements-hybrid.txt
+?? simplemode-mcp
+?? tests/test_dictation_launchers.py
+?? tools/audit_runner.py
+?? tools/benchmark_desktop.py
+?? tools/benchmark_performance.py
+?? tools/benchmark_rag_native.py
+?? tools/benchmarks/
+?? tools/build_rag_native.py
+?? tools/compare_retrieval.py
+?? tools/dictation.py
+?? tools/fix_mouse.py
+?? tools/hyprland_app_menu.py
+?? tools/hyprland_keybindings.py
+?? tools/prepare_hybrid_model.py
+?? tools/restore_desktop_performance.py
+?? tools/test_dictation.py
+?? tools/test_local_improvements.py
+?? tools/train_local_rl.py
+?? tools/train_rag_policy.py
+?? training/
+?? vendor/

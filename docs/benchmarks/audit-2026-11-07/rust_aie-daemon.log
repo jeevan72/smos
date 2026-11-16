@@ -1,0 +1,12 @@
+   Compiling aie-daemon v0.1.0 (/home/j/Desktop/smos/smos/crates/aie-daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.18s
+     Running unittests src/main.rs (/tmp/smos-audit-fmnwunbk/target/debug/deps/aie_daemon-c6c74beec51b9b73)
+
+running 4 tests
+test tests::json_control_characters_are_escaped ... ok
+test tests::client_slots_are_bounded_and_released ... ok
+test tests::lines_preserve_utf8_and_do_not_consume_the_next_line ... ok
+test tests::unterminated_lines_are_bounded ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

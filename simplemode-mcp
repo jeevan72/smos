@@ -1,0 +1,16 @@
+#!/bin/sh
+set -e
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+if [ -f "${SCRIPT_DIR}/assistant/mcp_server.py" ]; then
+    ROOT="${SIMPLEMODE_INSTALL_ROOT:-${SCRIPT_DIR}}"
+else
+    ROOT="${SIMPLEMODE_INSTALL_ROOT:-${HOME}/.local/share/simplemode}"
+fi
+PYTHON="${SIMPLEMODE_MCP_PYTHON:-${ROOT}/venv/bin/python}"
+SERVER="${ROOT}/assistant/mcp_server.py"
+if [ ! -x "${PYTHON}" ] || [ ! -f "${SERVER}" ]; then
+    printf '%s\n' "SimpleMode MCP needs an executable Python at ${PYTHON} and ${ROOT}/assistant/mcp_server.py. Set SIMPLEMODE_INSTALL_ROOT to your checkout or installation; set SIMPLEMODE_MCP_PYTHON to a compatible virtual-environment Python if needed." >&2
+    exit 1
+fi
+export SIMPLEMODE_KNOWLEDGE_DIR="${SIMPLEMODE_KNOWLEDGE_DIR:-${ROOT}/knowledge}"
+exec "${PYTHON}" "${SERVER}"

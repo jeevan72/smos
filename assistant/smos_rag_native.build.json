@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "python": "3.14.4",
+  "platform": "linux",
+  "binary_sha256": "e13f78ec0ba8b18bf172da41901d55198cdb040882354d6610379a17fc46d87f",
+  "source_sha256": {
+    "Cargo.toml": "1dd908754a3882511277d31d94162283cf97852ae62d3ab2ab764aa543889ddb",
+    "Cargo.lock": "02211ce76883d08dd86b9c7abeb6afd904851534450b1859f5fe27b1ab48a504",
+    "src/lib.rs": "cb10a4af3b55098dc71795e49db5734ab8237f295858350a9ec63e3da5d7cdc0"
+  }
+}

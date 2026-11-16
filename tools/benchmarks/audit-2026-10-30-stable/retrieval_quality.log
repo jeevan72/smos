@@ -1,0 +1,26 @@
+Hybrid retrieval unavailable; using local lexical retrieval: ModuleNotFoundError: No module named 'haystack'
+{
+  "genuine_hybrid_comparison": false,
+  "engines": {
+    "lexical": {
+      "actual_backend": "python",
+      "fallback_reason": null,
+      "top1_accuracy": 0.9166666666666666,
+      "recall_at_3": 0.9583333333333334,
+      "mrr_at_3": 0.9305555555555555,
+      "negative_rejection": 1.0,
+      "first_request_ms": 0.8205010003621283,
+      "subsequent_median_ms": 0.12263150006219803
+    },
+    "hybrid": {
+      "actual_backend": "lexical-fallback",
+      "fallback_reason": "ModuleNotFoundError: No module named 'haystack'",
+      "top1_accuracy": 0.9166666666666666,
+      "recall_at_3": 0.9583333333333334,
+      "mrr_at_3": 0.9305555555555555,
+      "negative_rejection": 1.0,
+      "first_request_ms": 1.2327800000093703,
+      "subsequent_median_ms": 0.12334049984019657
+    }
+  }
+}

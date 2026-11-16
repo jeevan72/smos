@@ -1,0 +1,134 @@
+Measuring real_os_guides...
+  14/21 cases complete
+Measuring synthetic_100...
+  14/21 cases complete
+Measuring synthetic_1000...
+  14/21 cases complete
+{
+  "output": "/tmp/smos-audit-agent-20261107/native.json",
+  "corpora": {
+    "real_os_guides": {
+      "documents": 12,
+      "results_identical": true,
+      "summary": {
+        "original": {
+          "index_ms": 25.5281,
+          "process_startup_ms": 337.1811,
+          "peak_rss_mib": 23.4023
+        },
+        "python_uncached": {
+          "index_ms": 20.3849,
+          "process_startup_ms": 324.9677,
+          "peak_rss_mib": 23.3516
+        },
+        "rust_uncached": {
+          "index_ms": 16.4117,
+          "process_startup_ms": 347.0328,
+          "peak_rss_mib": 23.9609
+        },
+        "python_cache_miss": {
+          "index_ms": 36.0974,
+          "process_startup_ms": 400.7294,
+          "peak_rss_mib": 23.8398
+        },
+        "rust_cache_miss": {
+          "index_ms": 28.8998,
+          "process_startup_ms": 328.3675,
+          "peak_rss_mib": 24.5781
+        },
+        "python_cache_hit": {
+          "index_ms": 14.7596,
+          "process_startup_ms": 349.3045,
+          "peak_rss_mib": 23.3477
+        },
+        "rust_cache_hit": {
+          "index_ms": 16.3698,
+          "process_startup_ms": 315.4967,
+          "peak_rss_mib": 24.0039
+        }
+      }
+    },
+    "synthetic_100": {
+      "documents": 100,
+      "results_identical": true,
+      "summary": {
+        "original": {
+          "index_ms": 72.5628,
+          "process_startup_ms": 367.2469,
+          "peak_rss_mib": 23.3516
+        },
+        "python_uncached": {
+          "index_ms": 67.7355,
+          "process_startup_ms": 387.512,
+          "peak_rss_mib": 23.2539
+        },
+        "rust_uncached": {
+          "index_ms": 42.7345,
+          "process_startup_ms": 307.4758,
+          "peak_rss_mib": 24.2539
+        },
+        "python_cache_miss": {
+          "index_ms": 84.2601,
+          "process_startup_ms": 355.0117,
+          "peak_rss_mib": 24.2461
+        },
+        "rust_cache_miss": {
+          "index_ms": 69.2018,
+          "process_startup_ms": 334.2662,
+          "peak_rss_mib": 25.0391
+        },
+        "python_cache_hit": {
+          "index_ms": 37.1849,
+          "process_startup_ms": 321.854,
+          "peak_rss_mib": 23.5312
+        },
+        "rust_cache_hit": {
+          "index_ms": 23.5382,
+          "process_startup_ms": 296.2782,
+          "peak_rss_mib": 24.0977
+        }
+      }
+    },
+    "synthetic_1000": {
+      "documents": 1000,
+      "results_identical": true,
+      "summary": {
+        "original": {
+          "index_ms": 771.481,
+          "process_startup_ms": 1358.6829,
+          "peak_rss_mib": 27.5469
+        },
+        "python_uncached": {
+          "index_ms": 669.967,
+          "process_startup_ms": 963.7996,
+          "peak_rss_mib": 27.7578
+        },
+        "rust_uncached": {
+          "index_ms": 402.4605,
+          "process_startup_ms": 719.0377,
+          "peak_rss_mib": 33.6055
+        },
+        "python_cache_miss": {
+          "index_ms": 893.9325,
+          "process_startup_ms": 1182.1076,
+          "peak_rss_mib": 34.3164
+        },
+        "rust_cache_miss": {
+          "index_ms": 777.9858,
+          "process_startup_ms": 938.7774,
+          "peak_rss_mib": 40.0469
+        },
+        "python_cache_hit": {
+          "index_ms": 282.391,
+          "process_startup_ms": 645.3156,
+          "peak_rss_mib": 31.9297
+        },
+        "rust_cache_hit": {
+          "index_ms": 236.231,
+          "process_startup_ms": 496.5292,
+          "peak_rss_mib": 32.4375
+        }
+      }
+    }
+  }
+}

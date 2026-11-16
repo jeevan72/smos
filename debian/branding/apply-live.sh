@@ -60,6 +60,10 @@ replace_gnome_resource_logo() {
 WHITE="${SCRIPT_DIR}/icons/simplemode-white.svg"
 BLACK="${SCRIPT_DIR}/icons/simplemode.svg"
 PNG="${SCRIPT_DIR}/icons/simplemode.png"
+LOGIN_WHITE="${SCRIPT_DIR}/icons/simplemode-login-white.svg"
+LOGIN_BLACK="${SCRIPT_DIR}/icons/simplemode-login.svg"
+LOGIN_WHITE_PNG="${SCRIPT_DIR}/icons/simplemode-login-white.png"
+LOGIN_BLACK_PNG="${SCRIPT_DIR}/icons/simplemode-login.png"
 
 # OS identity (keep Ubuntu's technical ID/codename for package compatibility).
 backup /etc/os-release
@@ -101,8 +105,14 @@ replace "${BLACK}" /usr/share/icons/hicolor/scalable/apps/simplemode.svg
 replace "${WHITE}" /usr/share/icons/hicolor/scalable/apps/simplemode-white.svg
 replace "${PNG}" /usr/share/pixmaps/simplemode.png
 replace "${WHITE}" /usr/share/pixmaps/ubuntu-logo.svg
-replace "${WHITE}" /usr/share/pixmaps/ubuntu-logo-text.svg
-replace "${WHITE}" /usr/share/pixmaps/ubuntu-logo-text-dark.svg
+replace "${LOGIN_BLACK}" /usr/share/pixmaps/ubuntu-logo-text.svg
+replace "${LOGIN_WHITE}" /usr/share/pixmaps/ubuntu-logo-text-dark.svg
+if [ -f "${LOGIN_BLACK_PNG}" ]; then
+    replace "${LOGIN_BLACK_PNG}" /usr/share/pixmaps/ubuntu-logo-text.png
+fi
+if [ -f "${LOGIN_WHITE_PNG}" ]; then
+    replace "${LOGIN_WHITE_PNG}" /usr/share/pixmaps/ubuntu-logo-text-dark.png
+fi
 for theme in Yaru Yaru-dark; do
     replace "${WHITE}" "/usr/share/gnome-shell/theme/${theme}/gnome-shell-start.svg"
     replace "${WHITE}" "/usr/share/icons/${theme}/scalable/actions/view-app-grid-ubuntu-symbolic.svg"
@@ -132,7 +142,7 @@ update-alternatives --set default.plymouth /usr/share/plymouth/themes/simplemode
 # Ensure Ubuntu Dock uses the SiMod launcher list where the current session permits it.
 if command -v gsettings >/dev/null 2>&1 && [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
     gsettings set org.gnome.shell favorite-apps \
-        "['simplemode-onboarding.desktop', 'firefox_firefox.desktop', 'org.gnome.Nautilus.desktop', 'org.gnome.Settings.desktop']" \
+        "['simplemode-onboarding.desktop', 'org.gnome.Software.desktop', 'firefox_firefox.desktop', 'org.gnome.Nautilus.desktop', 'org.gnome.Settings.desktop']" \
         >/dev/null 2>&1 || true
 fi
 

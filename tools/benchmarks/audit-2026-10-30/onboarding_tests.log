@@ -1,0 +1,5 @@
+.............................................................            [100%]
+=========================== short test summary info ============================
+SKIPPED [1] onboarding/test_hub_shortcuts.py:8: could not import 'gi': No module named 'gi'
+SKIPPED [1] onboarding/test_responsive_layout.py:5: GTK is needed for real window measurements
+61 passed, 2 skipped in 0.88s

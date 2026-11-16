@@ -1,0 +1,6 @@
+{"id": "seed_heldout_sessions", "question": "List current login sessions.", "context": "The documented read-only command for this task is: loginctl list-sessions", "accepted": ["loginctl list-sessions"], "synthetic": true}
+{"id": "seed_heldout_links", "question": "Display network link information in brief form.", "context": "The documented read-only command for this task is: ip -brief link", "accepted": ["ip -brief link"], "synthetic": true}
+{"id": "seed_heldout_socket", "question": "List listening TCP sockets numerically.", "context": "The documented read-only command for this task is: ss -ltn", "accepted": ["ss -ltn"], "synthetic": true}
+{"id": "seed_heldout_space", "question": "Show filesystem inode utilization.", "context": "The documented read-only command for this task is: df -i", "accepted": ["df -i"], "synthetic": true}
+{"id": "seed_heldout_logs", "question": "Display this boot\u2019s error-priority journal without paging.", "context": "The documented read-only command for this task is: journalctl -b -p err --no-pager", "accepted": ["journalctl -b -p err --no-pager"], "synthetic": true}
+{"id": "seed_heldout_disk", "question": "Show sizes of top-level home directory entries.", "context": "The documented read-only command for this task is: du -h --max-depth=1 ~", "accepted": ["du -h --max-depth=1 ~"], "synthetic": true}

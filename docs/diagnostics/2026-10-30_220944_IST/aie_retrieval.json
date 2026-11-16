@@ -1,0 +1,327 @@
+{
+  "cases": 32,
+  "top1_accuracy": 1.0,
+  "recall_at_3": 1.0,
+  "negative_rejection": 1.0,
+  "median_ms": 0.197512999875471,
+  "p95_ms": 0.35614999978861306,
+  "cached_median_ms": 0.001005999820336001,
+  "cached_p95_ms": 0.0011950000953220297,
+  "results": [
+    {
+      "query": "How do I connect to Wi-Fi?",
+      "topic": "wifi",
+      "results": [
+        "wifi",
+        "wifi",
+        "wifi"
+      ],
+      "top1_correct": true,
+      "recall_at_3": true
+    },
+    {
+      "query": "wireless connection setup",
+      "topic": "wifi",
+      "results": [
+        "wifi",
+        "wifi",
+        "wifi"
+      ],
+      "top1_correct": true,
+      "recall_at_3": true
+    },
+    {
+      "query": "wireless adapter is missing",
+      "topic": "wifi",
+      "results": [
+        "wifi"
+      ],
+      "top1_correct": true,
+      "recall_at_3": true
+    },
+    {
+      "query": "wifi keeps disconnecting",
+      "topic": "wifi",
+      "results": [
+        "wifi"
+      ],
+      "top1_correct": true,
+      "recall_at_3": true
+    },
+    {
+      "query": "connect using nmcli",
+      "topic": "wifi",
+      "results": [
+        "wifi"
+      ],
+      "top1_correct": true,
+      "recall_at_3": true
+    },
+    {
+      "query": "how to configure network printer",
+      "topic": "printer",
+      "results": [
+        "printer",
+        "printer"
+      ],
+      "top1_correct": true,
+      "recall_at_3": true
+    },
+    {
+      "query": "printing queue is stuck",
+      "topic": "printer",
+      "results": [
+        "printer"
+      ],
+      "top1_correct": true,
+      "recall_at_3": true
+    },
+    {
+      "query": "HP printer driver",
+      "topic": "printer",
+      "results": [
+        "printer"
+      ],
+      "top1_correct": true,
+      "recall_at_3": true
+    },
+    {
+      "query": "scanner setup scanimage",
+      "topic": "printer",
+      "results": [
+        "printer"
+      ],
+      "top1_correct": true,
+      "recall_at_3": true
+    },
+    {
+      "query": "what does permission denied mean",
+      "topic": "permissions",
+      "results": [
+        "permissions",
+        "permissions",
+        "permissions"
+      ],
+      "top1_correct": true,
+      "recall_at_3": true
+    },
+    {
+      "query": "make my script executable",
+      "topic": "permissions",
+      "results": [
+        "permissions",
+        "permissions"
+      ],
+      "top1_correct": true,
+      "recall_at_3": true
+    },
+    {
+      "query": "change file ownership chown",
+      "topic": "permissions",
+      "results": [
+        "permissions",
+        "permissions",
+        "permissions"
+      ],
+      "top1_correct": true,
+      "recall_at_3": true
+    },
+    {
+      "query": "chmod 755 permission",
+      "topic": "permissions",
+      "results": [
+        "permissions",
+        "permissions",
+        "permissions"
+      ],
+      "top1_correct": true,
+      "recall_at_3": true
+    },
+    {
+      "query": "how much storage is left",
+      "topic": "files",
+      "results": [
+        "files",
+        "terminal",
+        "files"
+      ],
+      "top1_correct": true,
+      "recall_at_3": true
+    },
+    {
+      "query": "find large files",
+      "topic": "files",
+      "results": [
+        "files",
+        "files",
+        "files"
+      ],
+      "top1_correct": true,
+      "recall_at_3": true
+    },
+    {
+      "query": "search file contents",
+      "topic": "files",
+      "results": [
+        "files",
+        "permissions",
+        "terminal"
+      ],
+      "top1_correct": true,
+      "recall_at_3": true
+    },
+    {
+      "query": "copy a directory",
+      "topic": "files",
+      "results": [
+        "files",
+        "files",
+        "terminal"
+      ],
+      "top1_correct": true,
+      "recall_at_3": true
+    },
+    {
+      "query": "recover accidentally deleted file",
+      "topic": "files",
+      "results": [
+        "files"
+      ],
+      "top1_correct": true,
+      "recall_at_3": true
+    },
+    {
+      "query": "install Google Chrome",
+      "topic": "software",
+      "results": [
+        "software",
+        "software"
+      ],
+      "top1_correct": true,
+      "recall_at_3": true
+    },
+    {
+      "query": "application installation",
+      "topic": "software",
+      "results": [
+        "software",
+        "software",
+        "software"
+      ],
+      "top1_correct": true,
+      "recall_at_3": true
+    },
+    {
+      "query": "record screen with OBS",
+      "topic": "software",
+      "results": [
+        "software",
+        "software"
+      ],
+      "top1_correct": true,
+      "recall_at_3": true
+    },
+    {
+      "query": "remove unused dependencies",
+      "topic": "software",
+      "results": [
+        "software",
+        "updates"
+      ],
+      "top1_correct": true,
+      "recall_at_3": true
+    },
+    {
+      "query": "what is Qwen",
+      "topic": "qwen",
+      "results": [
+        "qwen",
+        "qwen",
+        "qwen"
+      ],
+      "top1_correct": true,
+      "recall_at_3": true
+    },
+    {
+      "query": "local model ollama",
+      "topic": "qwen",
+      "results": [
+        "qwen",
+        "qwen",
+        "qwen"
+      ],
+      "top1_correct": true,
+      "recall_at_3": true
+    },
+    {
+      "query": "terminal keyboard shortcuts",
+      "topic": "terminal",
+      "results": [
+        "terminal",
+        "terminal"
+      ],
+      "top1_correct": true,
+      "recall_at_3": true
+    },
+    {
+      "query": "open the terminal keyboard shortcut",
+      "topic": "terminal",
+      "results": [
+        "terminal",
+        "terminal"
+      ],
+      "top1_correct": true,
+      "recall_at_3": true
+    },
+    {
+      "query": "how to upgrade system",
+      "topic": "updates",
+      "results": [
+        "updates",
+        "updates",
+        "updates"
+      ],
+      "top1_correct": true,
+      "recall_at_3": true
+    },
+    {
+      "query": "security updates",
+      "topic": "updates",
+      "results": [
+        "updates",
+        "updates",
+        "updates"
+      ],
+      "top1_correct": true,
+      "recall_at_3": true
+    },
+    {
+      "query": "write bash script to change colour",
+      "topic": null,
+      "results": [],
+      "top1_correct": true,
+      "recall_at_3": true
+    },
+    {
+      "query": "bash script to print hello world in red text",
+      "topic": null,
+      "results": [],
+      "top1_correct": true,
+      "recall_at_3": true
+    },
+    {
+      "query": "quantum banana astronomy",
+      "topic": null,
+      "results": [],
+      "top1_correct": true,
+      "recall_at_3": true
+    },
+    {
+      "query": "the and please",
+      "topic": null,
+      "results": [],
+      "top1_correct": true,
+      "recall_at_3": true
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+if [ -f "${SCRIPT_DIR}/tools/agent_ready.py" ]; then
+    ROOT="${SIMPLEMODE_INSTALL_ROOT:-${SCRIPT_DIR}}"
+else
+    ROOT="${SIMPLEMODE_INSTALL_ROOT:-${HOME}/.local/share/simplemode}"
+fi
+exec python3 "${ROOT}/tools/agent_ready.py" "$@"

@@ -1,0 +1,93 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "aie"
+version = "0.1.0"
+description = "Offline-first local AI terminal assistant for Linux"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [
+    { name = "jeevan72", email = "jeevan.l07022005@gmail.com" },
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: End Users/Desktop",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: System :: Shells",
+]
+dependencies = [
+    "rich>=13.3.1",
+    "rapidfuzz>=2.13.7",
+]
+
+[project.optional-dependencies]
+binary = ["pyinstaller>=6.0"]
+dev = [
+    "ruff>=0.8.0",
+    "mypy>=1.13.0",
+    "pytest>=8.0.0",
+    "pytest-cov>=6.0.0",
+    "hypothesis>=6.0.0",
+    "pre-commit>=4.0.0",
+    "pip-audit>=2.7.0",
+]
+
+[project.scripts]
+aie = "aie.assistant:main"
+
+[project.urls]
+Homepage = "https://github.com/jeevan72/aie"
+Repository = "https://github.com/jeevan72/aie"
+Issues = "https://github.com/jeevan72/aie/issues"
+Changelog = "https://github.com/jeevan72/aie"
+
+[tool.hatch.build]
+exclude = [
+    "*.db", "*.db.gz", "*.db-*", "*.sqlite3", "*.sqlite3-*",
+    "**/__pycache__", "*.pyc", ".pytest_cache", ".hypothesis", ".coverage*",
+]
+
+[tool.hatch.build.targets.sdist]
+include = ["/src/aie", "/tests", "/scripts", "/docs", "/aie", "/install.sh", "/pyproject.toml", "/README.md", "/LICENSE"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/aie"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.mypy]
+python_version = "3.10"
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = true
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "--strict-markers -ra"
+
+[tool.coverage.run]
+source = ["aie"]
+omit = ["tests/*"]
+
+[tool.coverage.report]
+show_missing = true
+fail_under = 60

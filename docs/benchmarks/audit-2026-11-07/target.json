@@ -1,0 +1,209 @@
+{
+  "schema_version": 1,
+  "observed_at": "2026-11-07T09:49:10.878795+00:00",
+  "interpreter": "/usr/bin/python3",
+  "python_version": "3.14.4",
+  "prefix": "/usr",
+  "checkout": "/home/j/Desktop/smos/smos",
+  "required": [
+    "cpu",
+    "memory",
+    "gui",
+    "mcp",
+    "hybrid",
+    "ollama",
+    "native"
+  ],
+  "missing_required": [
+    "mcp",
+    "hybrid"
+  ],
+  "ready": false,
+  "probes": {
+    "cpu": {
+      "argv": [
+        "/usr/bin/python3",
+        "-B",
+        "-c",
+        "import json,os,platform;from pathlib import Path;print(json.dumps(dict(machine=platform.machine(),platform=platform.platform(),logical_cpus=os.cpu_count())));print(Path('/proc/cpuinfo').read_text()[:6000])"
+      ],
+      "timeout_seconds": 10,
+      "status": "ok",
+      "stdout": "{\"machine\": \"x86_64\", \"platform\": \"Linux-7.0.0-38-generic-x86_64-with-glibc2.43\", \"logical_cpus\": 8}\nprocessor\t: 0\nvendor_id\t: GenuineIntel\ncpu family\t: 6\nmodel\t\t: 165\nmodel name\t: Intel(R) Core(TM) i5-10300H CPU @ 2.50GHz\nstepping\t: 2\nmicrocode\t: 0x100\ncpu MHz\t\t: 900.021\ncache size\t: 8192 KB\nphysical id\t: 0\nsiblings\t: 8\ncore id\t\t: 0\ncpu cores\t: 4\napicid\t\t: 0\ninitial apicid\t: 0\nfpu\t\t: yes\nfpu_exception\t: yes\ncpuid level\t: 22\nwp\t\t: yes\nflags\t\t: fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush dts acpi mmx fxsr sse sse2 ss ht tm pbe syscall nx pdpe1gb rdtscp lm constant_tsc art arch_perfmon pebs bts rep_good nopl xtopology nonstop_tsc cpuid aperfmperf pni pclmulqdq dtes64 monitor ds_cpl vmx est tm2 ssse3 sdbg fma cx16 xtpr pdcm pcid sse4_1 sse4_2 x2apic movbe popcnt tsc_deadline_timer aes xsave avx f16c rdrand lahf_lm abm 3dnowprefetch cpuid_fault epb ssbd ibrs ibpb stibp ibrs_enhanced tpr_shadow flexpriority ept vpid ept_ad fsgsbase tsc_adjust bmi1 avx2 smep bmi2 erms invpcid mpx rdseed adx smap clflushopt intel_pt xsaveopt xsavec xgetbv1 xsaves dtherm ida arat pln pts hwp hwp_notify hwp_act_window hwp_epp vnmi pku ospke md_clear flush_l1d arch_capabilities\nvmx flags\t: vnmi preemption_timer posted_intr invvpid ept_x_only ept_ad ept_1gb flexpriority apicv tsc_offset vtpr mtf vapic ept vpid unrestricted_guest vapic_reg vid ple pml ept_violation_ve ept_mode_based_exec\nbugs\t\t: spectre_v1 spectre_v2 spec_store_bypass swapgs itlb_multihit srbds mmio_stale_data retbleed eibrs_pbrsb gds bhi spectre_v2_user its vmscape\nbogomips\t: 4999.90\nclflush size\t: 64\ncache_alignment\t: 64\naddress sizes\t: 39 bits physical, 48 bits virtual\npower management:\n\nprocessor\t: 1\nvendor_id\t: GenuineIntel\ncpu family\t: 6\nmodel\t\t: 165\nmodel name\t: Intel(R) Core(TM) i5-10300H CPU @ 2.50GHz\nstepping\t: 2\nmicrocode\t: 0x100\ncpu MHz\t\t: 900.006\ncache size\t: 8192 KB\nphysical id\t: 0\nsiblings\t: 8\ncore id\t\t: 1\ncpu cores\t: 4\napicid\t\t: 2\ninitial apicid\t: 2\nfpu\t\t: yes\nfpu_exception\t: yes\ncpuid level\t: 22\nwp\t\t: yes\nflags\t\t: fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush dts acpi mmx fxsr sse sse2 ss ht tm pbe syscall nx pdpe1gb rdtscp lm constant_tsc art arch_perfmon pebs bts rep_good nopl xtopology nonstop_tsc cpuid aperfmperf pni pclmulqdq dtes64 monitor ds_cpl vmx est tm2 ssse3 sdbg fma cx16 xtpr pdcm pcid sse4_1 sse4_2 x2apic movbe popcnt tsc_deadline_timer aes xsave avx f16c rdrand lahf_lm abm 3dnowprefetch cpuid_fault epb ssbd ibrs ibpb stibp ibrs_enhanced tpr_shadow flexpriority ept vpid ept_ad fsgsbase tsc_adjust bmi1 avx2 smep bmi2 erms invpcid mpx rdseed adx smap clflushopt intel_pt xsaveopt xsavec xgetbv1 xsaves dtherm ida arat pln pts hwp hwp_notify hwp_act_window hwp_epp vnmi pku ospke md_clear flush_l1d arch_capabilities\nvmx flags\t: vnmi preemption_timer posted_intr invvpid ept_x_only ept_ad ept_1gb flexpriority apicv tsc_offset vtpr mtf vapic ept vpid unrestricted_guest vapic_reg vid ple pml ept_violation_ve ept_mode_based_exec\nbugs\t\t: spectre_v1 spectre_v2 spec_store_bypass swapgs itlb_multihit srbds mmio_stale_data retbleed eibrs_pbrsb gds bhi spectre_v2_user its vmscape\nbogomips\t: 4999.90\nclflush size\t: 64\ncache_alignment\t: 64\naddress sizes\t: 39 bits physical, 48 bits virtual\npower management:\n\nprocessor\t: 2\nvendor_id\t: GenuineIntel\ncpu family\t: 6\nmodel\t\t: 165\nmodel name\t: Intel(R) Core(TM) i5-10300H CPU @ 2.50GHz\nstepping\t: 2\nmicrocode\t: 0x100\ncpu MHz\t\t: 899.999\ncache size\t: 8192 KB\nphysical id\t: 0\nsiblings\t: 8\ncore id\t\t: 2\ncpu cores\t: 4\napicid\t\t: 4\ninitial apicid\t: 4\nfpu\t\t: yes\nfpu_exception\t: yes\ncpuid level\t: 22\nwp\t\t: yes\nflags\t\t: fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush dts acpi mmx fxsr sse sse2 ss ht tm pbe syscall nx pdpe1gb rdtscp lm constant_tsc art arch_perfmon pebs bts rep_good nopl xtopology nonstop_tsc cpuid aperfmperf pni pclmulqdq dtes64 monitor ds_cpl vmx est tm2 ssse3 sdbg fma cx16 xtpr pdcm pcid sse4_1 sse4_2 x2apic movbe popcnt tsc_deadline_timer aes xsave avx f16c rdrand lahf_lm abm 3dnowprefetch cpuid_fault epb ssbd ibrs ibpb stibp ibrs_enhanced tpr_shadow flexpriority ept vpid ept_ad fsgsbase tsc_adjust bmi1 avx2 smep bmi2 erms invpcid mpx rdseed adx smap clflushopt intel_pt xsaveopt xsavec xgetbv1 xsaves dtherm ida arat pln pts hwp hwp_notify hwp_act_window hwp_epp vnmi pku ospke md_clear flush_l1d arch_capabilities\nvmx flags\t: vnmi preemption_timer posted_intr invvpid ept_x_only ept_ad ept_1gb flexpriority apicv tsc_offset vtpr mtf vapic ept vpid unrestricted_guest vapic_reg vid ple pml ept_violation_ve ept_mode_based_exec\nbugs\t\t: spectre_v1 spectre_v2 spec_store_bypass swapgs itlb_multihit srbds mmio_stale_data retbleed eibrs_pbrsb gds bhi spectre_v2_user its vmscape\nbogomips\t: 4999.90\nclflush size\t: 64\ncache_alignment\t: 64\naddress sizes\t: 39 bits physical, 48 bits virtual\npower management:\n\nprocessor\t: 3\nvendor_id\t: GenuineIntel\ncpu family\t: 6\nmodel\t\t: 165\nmodel name\t: Intel(R) Core(TM) i5-10300H CPU @ 2.50GHz\nstepping\t: 2\nmicrocode\t: 0x100\ncpu MHz\t\t: 899.977\ncache size\t: 8192 KB\nphysical id\t: 0\nsiblings\t: 8\ncore id\t\t: 3\ncpu cores\t: 4\napicid\t\t: 6\ninitial apicid\t: 6\nfpu\t\t: yes\nfpu_exception\t: yes\ncpuid level\t: 22\nwp\t\t: yes\nflags\t\t: fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush dts acpi mmx fxsr sse sse2 ss ht tm pbe syscall nx pdpe1gb rdtscp lm constant_tsc art arch_perfmon pebs bts rep_good nopl xtopology nonstop_tsc cpuid aperfmperf pni pclmulqdq dtes64 monitor ds_cpl vmx est tm2 ssse3 sdbg fma cx16 xtpr pdcm pcid sse4_1 sse4_2 x2apic movbe popcnt tsc_deadline_timer aes xsave avx f16c rdrand lahf_lm abm 3dnowprefetch cpuid_fault epb ssbd ibrs ibpb stibp ibrs_enhanced tpr_shadow flexpriority ept vpid ept_ad fsgsbase tsc_adjust bmi1 avx2 smep bmi2 erms invpcid mpx rdseed adx smap clflushopt intel_pt xsaveopt xsavec xgetbv1 xsaves dtherm ida arat pln pts hwp hwp_notify hwp_act_window hwp_epp vnmi pku ospke md_clear flush_l1d arch_capabilities\nvmx flags\t: vnmi preemption_timer posted_intr invvpid ept_x_only ept_ad ept_1gb flexpriority apicv tsc_offset vtpr mtf \n",
+      "stderr": "",
+      "returncode": 0,
+      "stdout_truncated": false,
+      "stderr_truncated": false,
+      "elapsed_seconds": 0.173241,
+      "measurement": {
+        "machine": "x86_64",
+        "platform": "Linux-7.0.0-38-generic-x86_64-with-glibc2.43",
+        "logical_cpus": 8
+      }
+    },
+    "memory": {
+      "argv": [
+        "/usr/bin/python3",
+        "-B",
+        "-c",
+        "from pathlib import Path;print(Path('/proc/meminfo').read_text())"
+      ],
+      "timeout_seconds": 10,
+      "status": "ok",
+      "stdout": "MemTotal:       11506000 kB\nMemFree:          433372 kB\nMemAvailable:    6260120 kB\nBuffers:          392252 kB\nCached:          6167316 kB\nSwapCached:            8 kB\nActive:          4593172 kB\nInactive:        4657920 kB\nActive(anon):    3405428 kB\nInactive(anon):   141232 kB\nActive(file):    1187744 kB\nInactive(file):  4516688 kB\nUnevictable:      674252 kB\nMlocked:              16 kB\nSwapTotal:       1953788 kB\nSwapFree:        1953780 kB\nZswap:                 0 kB\nZswapped:              0 kB\nDirty:              7656 kB\nWriteback:             0 kB\nAnonPages:       3366188 kB\nMapped:          1063224 kB\nShmem:            855328 kB\nKReclaimable:     448904 kB\nSlab:             543048 kB\nSReclaimable:     322192 kB\nSUnreclaim:       220856 kB\nKernelStack:       16212 kB\nPageTables:        50724 kB\nSecPageTables:      3048 kB\nNFS_Unstable:          0 kB\nBounce:                0 kB\nWritebackTmp:          0 kB\nCommitLimit:     7706788 kB\nCommitted_AS:   16066212 kB\nVmallocTotal:   34359738367 kB\nVmallocUsed:      110196 kB\nVmallocChunk:          0 kB\nPercpu:             8608 kB\nHardwareCorrupted:     0 kB\nAnonHugePages:         0 kB\nShmemHugePages:        0 kB\nShmemPmdMapped:        0 kB\nFileHugePages:    149504 kB\nFilePmdMapped:      2048 kB\nCmaTotal:              0 kB\nCmaFree:               0 kB\nUnaccepted:            0 kB\nBalloon:               0 kB\nGPUActive:             0 kB\nGPUReclaim:            0 kB\nHugePages_Total:       0\nHugePages_Free:        0\nHugePages_Rsvd:        0\nHugePages_Surp:        0\nHugepagesize:       2048 kB\nHugetlb:               0 kB\nDirectMap4k:      544912 kB\nDirectMap2M:     6582272 kB\nDirectMap1G:     6291456 kB\n\n",
+      "stderr": "",
+      "returncode": 0,
+      "stdout_truncated": false,
+      "stderr_truncated": false,
+      "elapsed_seconds": 0.125176,
+      "measurement": {
+        "MemTotal_bytes": 11782144000,
+        "MemAvailable_bytes": 6410362880,
+        "SwapTotal_bytes": 2000678912,
+        "SwapFree_bytes": 2000670720
+      }
+    },
+    "boot": {
+      "argv": [
+        "/usr/bin/systemd-analyze",
+        "time"
+      ],
+      "timeout_seconds": 10,
+      "status": "ok",
+      "stdout": "Startup finished in 7.877s (firmware) + 6.031s (loader) + 538ms (kernel) + 2.171s (initrd) + 13.148s (userspace) = 29.767s \ngraphical.target reached after 13.147s in userspace.\n",
+      "stderr": "",
+      "returncode": 0,
+      "stdout_truncated": false,
+      "stderr_truncated": false,
+      "elapsed_seconds": 0.139508
+    },
+    "gpu_nvidia": {
+      "argv": [
+        "/usr/bin/nvidia-smi",
+        "--query-gpu=name,driver_version,memory.total,memory.used,utilization.gpu",
+        "--format=csv"
+      ],
+      "timeout_seconds": 10,
+      "status": "ok",
+      "stdout": "name, driver_version, memory.total [MiB], memory.used [MiB], utilization.gpu [%]\nNVIDIA GeForce GTX 1650 Ti, 595.91.07, 4096 MiB, 6 MiB, 0 %\n",
+      "stderr": "",
+      "returncode": 0,
+      "stdout_truncated": false,
+      "stderr_truncated": false,
+      "elapsed_seconds": 0.1058
+    },
+    "gpu_amd": {
+      "status": "unavailable",
+      "reason": "executable not installed",
+      "argv": [
+        "rocm-smi",
+        "--showproductname",
+        "--showmeminfo",
+        "vram"
+      ],
+      "timeout_seconds": 10
+    },
+    "gpu_gl": {
+      "status": "unavailable",
+      "reason": "executable not installed",
+      "argv": [
+        "glxinfo",
+        "-B"
+      ],
+      "timeout_seconds": 10
+    },
+    "gui": {
+      "argv": [
+        "/usr/bin/python3",
+        "-B",
+        "-c",
+        "import sys\ntry:\n import gi\n gi.require_version('Gtk','4.0')\n gi.require_version('Gdk','4.0')\n from gi.repository import Gdk,Gtk\nexcept (ImportError,ValueError) as exc:\n print(str(exc),file=sys.stderr);sys.exit(3)\nGtk.init()\ndisplay=Gdk.Display.get_default()\nif display is None:\n print('Cannot connect to GUI display',file=sys.stderr);sys.exit(3)\nprint(display.get_name())\ndisplay.close()\n"
+      ],
+      "timeout_seconds": 10,
+      "status": "ok",
+      "stdout": "wayland-1\n",
+      "stderr": "",
+      "returncode": 0,
+      "stdout_truncated": false,
+      "stderr_truncated": false,
+      "elapsed_seconds": 0.908052
+    },
+    "mcp": {
+      "argv": [
+        "/usr/bin/python3",
+        "-B",
+        "-c",
+        "import importlib,sys\nfor name in ['mcp', 'assistant.mcp_server']:\n try:\n  module=importlib.import_module(name)\n  print(name, getattr(module,\"__file__\",None), flush=True)\n except ModuleNotFoundError as exc:\n  print(str(exc),file=sys.stderr);sys.exit(3)\n"
+      ],
+      "timeout_seconds": 10,
+      "status": "unavailable",
+      "stdout": "",
+      "stderr": "No module named 'mcp'\n",
+      "returncode": 3,
+      "stdout_truncated": false,
+      "stderr_truncated": false,
+      "elapsed_seconds": 0.068937
+    },
+    "hybrid": {
+      "argv": [
+        "/usr/bin/python3",
+        "-B",
+        "-c",
+        "import importlib,sys\nfor name in ['assistant.hybrid_rag', 'haystack', 'haystack.document_stores.in_memory', 'haystack.components.retrievers.in_memory', 'fastembed', 'onnxruntime']:\n try:\n  module=importlib.import_module(name)\n  print(name, getattr(module,\"__file__\",None), flush=True)\n except ModuleNotFoundError as exc:\n  print(str(exc),file=sys.stderr);sys.exit(3)\n"
+      ],
+      "timeout_seconds": 10,
+      "status": "unavailable",
+      "stdout": "assistant.hybrid_rag /home/j/Desktop/smos/smos/assistant/hybrid_rag.py\n",
+      "stderr": "No module named 'haystack'\n",
+      "returncode": 3,
+      "stdout_truncated": false,
+      "stderr_truncated": false,
+      "elapsed_seconds": 0.342388
+    },
+    "native": {
+      "argv": [
+        "/usr/bin/python3",
+        "-B",
+        "-c",
+        "import importlib,sys\nfor name in ['assistant.smos_rag_native']:\n try:\n  module=importlib.import_module(name)\n  print(name, getattr(module,\"__file__\",None), flush=True)\n except ModuleNotFoundError as exc:\n  print(str(exc),file=sys.stderr);sys.exit(3)\n"
+      ],
+      "timeout_seconds": 10,
+      "status": "ok",
+      "stdout": "assistant.smos_rag_native /home/j/Desktop/smos/smos/assistant/smos_rag_native.abi3.so\n",
+      "stderr": "",
+      "returncode": 0,
+      "stdout_truncated": false,
+      "stderr_truncated": false,
+      "elapsed_seconds": 0.073587,
+      "extension_files": [
+        "/home/j/Desktop/smos/smos/assistant/smos_rag_native.abi3.so"
+      ]
+    },
+    "ollama": {
+      "argv": [
+        "/usr/bin/python3",
+        "-B",
+        "-c",
+        "import socket,sys\ntry:\n with socket.create_connection(('127.0.0.1',11434),timeout=2) as sock:\n  sock.settimeout(2)\n  sock.sendall(b'GET /api/version HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n')\n  data=bytearray()\n  while len(data)<8192:\n   chunk=sock.recv(min(4096,8192-len(data)))\n   if not chunk: break\n   data.extend(chunk)\n  print(data.decode('utf-8',errors='replace'))\n  import json\n  headers,body=bytes(data).split(b'\\r\\n\\r\\n',1)\n  if b' 200 ' not in headers.splitlines()[0] or not json.loads(body).get('version'):\n   raise ValueError('Unexpected Ollama version response')\nexcept (ConnectionRefusedError,FileNotFoundError,PermissionError) as exc:\n print(str(exc),file=sys.stderr);sys.exit(3)\n"
+      ],
+      "timeout_seconds": 10,
+      "status": "ok",
+      "stdout": "HTTP/1.0 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nDate: Sat, 07 Nov 2026 09:49:10 GMT\r\nContent-Length: 20\r\n\r\n{\"version\":\"0.33.2\"}\n",
+      "stderr": "",
+      "returncode": 0,
+      "stdout_truncated": false,
+      "stderr_truncated": false,
+      "elapsed_seconds": 0.217199
+    },
+    "speech": {
+      "status": "unavailable",
+      "reason": "not measured: explicit audio, model and reference required"
+    }
+  },
+  "limitations": [
+    "Import success is not end-to-end feature validation.",
+    "GPU tool output does not establish model acceleration.",
+    "GUI connection does not establish interactive usability.",
+    "Speech is measured only with explicit local files; no recording."
+  ]
+}

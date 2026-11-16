@@ -1,0 +1,17 @@
+{
+  "documents": 1000,
+  "python": "3.14.4",
+  "index_build_ms": 404.555,
+  "retrieval": {
+    "samples": 100,
+    "median_ms": 0.037,
+    "p95_ms": 0.073,
+    "max_ms": 0.644
+  },
+  "five_40ms_diagnostics": {
+    "samples": 5,
+    "median_ms": 42.987,
+    "p95_ms": 43.799,
+    "max_ms": 43.799
+  }
+}

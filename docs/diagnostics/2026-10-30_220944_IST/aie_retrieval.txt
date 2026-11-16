@@ -1,0 +1,11 @@
+{
+  "cases": 32,
+  "top1_accuracy": 1.0,
+  "recall_at_3": 1.0,
+  "negative_rejection": 1.0,
+  "median_ms": 0.197512999875471,
+  "p95_ms": 0.35614999978861306,
+  "cached_median_ms": 0.001005999820336001,
+  "cached_p95_ms": 0.0011950000953220297
+}
+

@@ -1,0 +1,101 @@
+{
+  "kind": "real fresh CLI processes, offline extractive provider, warm OS caches; no factuality claim",
+  "queries": {
+    "How do I connect to Wi-Fi?": {
+      "n": 3,
+      "median_ms": 652.3249410001881,
+      "p95_ms": 680.4201899999498,
+      "max_ms": 680.4201899999498,
+      "serial_ops_per_second": 1.5238500111980053,
+      "samples_ms": [
+        680.4201899999498,
+        652.3249410001881,
+        635.9525610000674
+      ],
+      "checks": [
+        {
+          "exit_code": 0,
+          "nonempty": true,
+          "stderr": "",
+          "output_sha256": "bd699f327ad12aacf608d899dda1c2a32ea9b954bc338ef9c06da1658c2de484"
+        },
+        {
+          "exit_code": 0,
+          "nonempty": true,
+          "stderr": "",
+          "output_sha256": "bd699f327ad12aacf608d899dda1c2a32ea9b954bc338ef9c06da1658c2de484"
+        },
+        {
+          "exit_code": 0,
+          "nonempty": true,
+          "stderr": "",
+          "output_sha256": "bd699f327ad12aacf608d899dda1c2a32ea9b954bc338ef9c06da1658c2de484"
+        }
+      ]
+    },
+    "How do I change display orientation?": {
+      "n": 3,
+      "median_ms": 618.4761879999314,
+      "p95_ms": 628.4579269999995,
+      "max_ms": 628.4579269999995,
+      "serial_ops_per_second": 1.6521104110434661,
+      "samples_ms": [
+        568.9251519997924,
+        618.4761879999314,
+        628.4579269999995
+      ],
+      "checks": [
+        {
+          "exit_code": 0,
+          "nonempty": true,
+          "stderr": "",
+          "output_sha256": "ec472e3909f3482eb4b8e379cfc4027a6a942d51b4a1d543244bc0d8547df37e"
+        },
+        {
+          "exit_code": 0,
+          "nonempty": true,
+          "stderr": "",
+          "output_sha256": "ec472e3909f3482eb4b8e379cfc4027a6a942d51b4a1d543244bc0d8547df37e"
+        },
+        {
+          "exit_code": 0,
+          "nonempty": true,
+          "stderr": "",
+          "output_sha256": "ec472e3909f3482eb4b8e379cfc4027a6a942d51b4a1d543244bc0d8547df37e"
+        }
+      ]
+    },
+    "How do I extract text with OCR?": {
+      "n": 3,
+      "median_ms": 626.0225309997622,
+      "p95_ms": 713.7407000000167,
+      "max_ms": 713.7407000000167,
+      "serial_ops_per_second": 1.5333472725164952,
+      "samples_ms": [
+        713.7407000000167,
+        616.7407220000314,
+        626.0225309997622
+      ],
+      "checks": [
+        {
+          "exit_code": 0,
+          "nonempty": true,
+          "stderr": "",
+          "output_sha256": "76f04bed155840c2b9e344180bd0dbe48856801b683016906a15bb74fcf27120"
+        },
+        {
+          "exit_code": 0,
+          "nonempty": true,
+          "stderr": "",
+          "output_sha256": "76f04bed155840c2b9e344180bd0dbe48856801b683016906a15bb74fcf27120"
+        },
+        {
+          "exit_code": 0,
+          "nonempty": true,
+          "stderr": "",
+          "output_sha256": "76f04bed155840c2b9e344180bd0dbe48856801b683016906a15bb74fcf27120"
+        }
+      ]
+    }
+  }
+}

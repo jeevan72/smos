@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Callable
 
 from .profile import _atomic_write
+from .shortcuts import DESKTOP_DEFAULTS, apply_shortcuts, shortcut_settings
 
 
 Runner = Callable[..., subprocess.CompletedProcess[str]]
@@ -34,6 +35,9 @@ class DesktopAdapter:
         ("org.gnome.desktop.interface", "text-scaling-factor"),
         ("org.gnome.desktop.interface", "cursor-size"),
         ("org.gnome.desktop.wm.preferences", "button-layout"),
+        ("org.gnome.desktop.a11y.interface", "high-contrast"),
+        *((schema, key) for schema, key, _ in DESKTOP_DEFAULTS),
+        *shortcut_settings(),
     )
     DOCK_KEYS = ("dock-position", "extend-height", "dock-fixed", "intellihide")
 
@@ -47,16 +51,26 @@ class DesktopAdapter:
         return self.state_dir / "desktop-snapshot.json"
 
     def _run(self, argv: list[str]) -> subprocess.CompletedProcess[str]:
-        return self.runner(argv, check=False, capture_output=True, text=True)
+        try:
+            return self.runner(argv, check=False, capture_output=True, text=True, timeout=5)
+        except subprocess.TimeoutExpired as error:
+            raise RuntimeError(f"Desktop command timed out: {argv[0]}") from error
 
     def detect(self) -> tuple[bool, str]:
-        if os.environ.get("XDG_CURRENT_DESKTOP", "").lower() not in {"gnome", "ubuntu:gnome", "ubuntu"}:
-            return False, "GNOME desktop was not detected."
+        desktop = os.environ.get("XDG_CURRENT_DESKTOP", "").casefold().split(":")
+        if any(name in desktop for name in ("hyprland", "sway")) or not any(
+            name in desktop for name in ("gnome", "ubuntu")
+        ):
+            return False, (
+                "SimpleMode layouts require a GNOME session. On Hyprland, Sway or other "
+                "desktops, use the native System settings / display controls below; "
+                "no desktop settings were changed."
+            )
         if not os.environ.get("DBUS_SESSION_BUS_ADDRESS"):
-            return False, "No D-Bus desktop session is available."
+            return False, "No D-Bus desktop session is available. Open SimpleMode from your GNOME desktop session."
         try:
             result = self._run(["gsettings", "list-schemas"])
-        except OSError as error:
+        except (OSError, RuntimeError) as error:
             return False, f"GNOME settings are unavailable in this session: {error}"
         if result.returncode != 0:
             return False, "GNOME settings are unavailable in this session."
@@ -74,7 +88,11 @@ class DesktopAdapter:
             raise RuntimeError(result.stderr.strip() or f"Could not set {schema} {key}")
 
     def _extension_available(self, extension: str) -> bool:
-        result = self._run(["gnome-extensions", "info", extension])
+        try:
+            result = self._run(["gnome-extensions", "info", extension])
+        except FileNotFoundError:
+            # A plain GNOME installation need not include the extensions CLI.
+            return False
         return result.returncode == 0
 
     def _extension_state(self, extension: str) -> bool:
@@ -102,7 +120,7 @@ class DesktopAdapter:
             )
         except (OSError, RuntimeError, KeyError):
             pass
-        if desktop_style != "windows":
+        if desktop_style == "macos":
             settings.update({
                 f"org.gnome.shell.extensions.dash-to-dock.{key}": self._get(
                     "org.gnome.shell.extensions.dash-to-dock", key
@@ -136,26 +154,35 @@ class DesktopAdapter:
         if desktop_style not in {"windows", "macos", "linux"}:
             return DesktopResult(False, f"Unsupported desktop style: {desktop_style}")
 
+        if type(high_contrast) is not bool:
+            return DesktopResult(False, "High contrast must be a boolean.")
+
         detected, message = self.detect()
         if not detected:
             return DesktopResult(False, message)
 
-        required_extension = (
-            "dash-to-panel@jderose9.github.com"
-            if desktop_style == "windows"
-            else "ubuntu-dock@ubuntu.com"
-        )
+        required_extension = {
+            "windows": "dash-to-panel@jderose9.github.com",
+            "macos": "ubuntu-dock@ubuntu.com",
+            "linux": None,
+        }[desktop_style]
+        snapshot_created = False
         try:
-            if not self._extension_available(required_extension):
-                return DesktopResult(False, f"Required GNOME extension is unavailable: {required_extension}")
-            self.snapshot_path.unlink(missing_ok=True)
+            if self.snapshot_path.exists():
+                return DesktopResult(False, "A previous desktop transaction needs recovery. Restore the saved desktop snapshot before applying new settings.", True)
+            if required_extension and not self._extension_available(required_extension):
+                return DesktopResult(False, f"Required GNOME extension is unavailable: {required_extension}. Enable it in GNOME Extensions, then retry.")
             self.snapshot(desktop_style)
+            snapshot_created = True
+            for schema, key, value in DESKTOP_DEFAULTS:
+                self._set(schema, key, value)
+            apply_shortcuts(self._get, self._set)
             scaling, cursor = mode_values[user_type]
             self._set("org.gnome.desktop.interface", "text-scaling-factor", scaling)
             self._set("org.gnome.desktop.interface", "cursor-size", cursor)
             self._set(
-                "org.gnome.desktop.interface", "color-scheme",
-                "'prefer-high-contrast'" if high_contrast else "'default'",
+                "org.gnome.desktop.a11y.interface", "high-contrast",
+                "true" if high_contrast else "false",
             )
             self._set("org.gnome.desktop.wm.preferences", "button-layout", {
                 "windows": "appmenu:minimize,maximize,close",
@@ -165,17 +192,17 @@ class DesktopAdapter:
             for extension in self.EXTENSIONS:
                 if self._extension_available(extension):
                     self._run_extension("disable", extension)
-            self._run_extension("enable", required_extension)
-            if desktop_style != "windows":
-                dock_values = {
-                    "macos": ("BOTTOM", "false", "false", "true"),
-                    "linux": ("LEFT", "true", "true", "false"),
-                }[desktop_style]
+            if required_extension:
+                self._run_extension("enable", required_extension)
+            if desktop_style == "macos":
+                dock_values = ("BOTTOM", "false", "false", "true")
                 for key, value in zip(self.DOCK_KEYS, dock_values):
                     self._set("org.gnome.shell.extensions.dash-to-dock", key, value)
             return DesktopResult(True, f"Applied {desktop_style} layout and {user_type} mode.", True)
         except (OSError, RuntimeError, ValueError) as error:
             apply_message = str(error)
+            if not snapshot_created:
+                return DesktopResult(False, f"Could not prepare desktop settings: {apply_message}. No settings were changed.")
             rollback = self.restore()
             if rollback.success:
                 return DesktopResult(

@@ -14,12 +14,14 @@ SimpleMode OS is a customized **Ubuntu-based** operating system (built with **Cu
 - **3 User Modes** — Elder (large icons, high contrast), Beginner (simplified with help), Advanced (full Linux)
 - **3 Desktop Styles** — Windows-inspired, macOS-inspired, or native Linux layout
 - **Built-in Software Setup** — curated optional apps with safe package installation
+- **Universal software installer** — GNOME Software provides APT, Snap, and Flatpak apps in one GUI and opens downloaded `.deb`, `.snap`, `.flatpak`, and `.flatpakref` packages for review; downloaded Windows `.exe` files open with Wine when available
 - **Built-in System Toolbox** — Pre-installed [Linutil](https://github.com/ChrisTitusTech/linutil) (Chris Titus Tech's Rust toolbox) for system setup and maintenance
 - **Built-in Terminal Assistant** — Local chat-based help with confidence-aware knowledge retrieval
 - **Smart Typo Suggestions** — Conservative Levenshtein/RapidFuzz suggestions with confirmation
 - **Local OCR** — Extract text from images with Tesseract OCR, entirely on-device
 - **SimpleMode Hub** — One graphical place for curated applications, desktop preferences, and help
 - **On-demand local RAG** — Retrieves reviewed Linux and distro documentation only when a question needs it; no background service or vector database
+- **Opt-in MCP server** — Lets compatible AI clients search SimpleMode help and request allow-listed, read-only diagnostics over local stdio
 - **Compact Qwen by default** — Local Qwen 3.5 reasoning over retrieved guidance, with an explicit offline fallback
 - **PageTree Knowledge System** — Keyword-mapped documentation (no LLM required)
 
@@ -34,23 +36,26 @@ curl -fsSL https://raw.githubusercontent.com/jeevan72/smos/main/install.sh | sh
 Pinned install (provide the commit and its SHA-256 digest):
 
 ```bash
-SMOS_REF=<commit-or-tag> \
-SMOS_SHA256=<64-character-sha256> \
-curl -fsSL https://raw.githubusercontent.com/jeevan72/smos/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/jeevan72/smos/main/install.sh | \
+  SMOS_REF=<commit-or-tag> SMOS_SHA256=<64-character-sha256> sh
 ```
 
-The installer verifies the source archive whenever `SMOS_SHA256` is supplied; the unpinned one-liner remains available for development use.
+The installer verifies the source archive whenever `SMOS_SHA256` is supplied. The bootstrap script itself is fetched from the main branch and is not covered by that digest; review or verify it separately before running it.
 
 The installer adds the GTK onboarding app, terminal wizard fallback, assistant, knowledge base, typed Bash interceptor hook (for example, `instal vlc` opens a safe package search and confirmation flow), and checksum-verified Linutil toolbox. It installs per-user launchers under `~/.local/bin` and only uses `sudo` for system packages.
+
+### Installing downloaded applications
+
+Double-click a `.deb` file to review and install it in Software; approve the installation and enter your password when prompted. Snap and Flatpak files also open in Software when their plugins are available. Double-click a Windows `.exe` to start it with Wine: its own installer may ask for further steps, and installed programs can be launched from the applications menu when the installer creates a shortcut. Wine is optional and Windows compatibility varies; some applications need 32-bit Wine support or do not work. Only run files you trust. If Wine was unavailable during setup, install it through Software and select Wine with **Open With**.
 
 ### Installer interface
 
 The bootstrap installer remains safe for `curl | sh` and reads confirmations from `/dev/tty`, never from the piped script input. Set the interaction mode explicitly when needed:
 
 ```bash
-SMOS_INTERACTIVE=auto   curl -fsSL https://raw.githubusercontent.com/jeevan72/smos/main/install.sh | sh
-SMOS_INTERACTIVE=always curl -fsSL https://raw.githubusercontent.com/jeevan72/smos/main/install.sh | sh
-SMOS_INTERACTIVE=never  curl -fsSL https://raw.githubusercontent.com/jeevan72/smos/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/jeevan72/smos/main/install.sh | SMOS_INTERACTIVE=auto sh
+curl -fsSL https://raw.githubusercontent.com/jeevan72/smos/main/install.sh | SMOS_INTERACTIVE=always sh
+curl -fsSL https://raw.githubusercontent.com/jeevan72/smos/main/install.sh | SMOS_INTERACTIVE=never sh
 ```
 
 `auto` prompts only when a controlling terminal is available, `always` requires one, and `never` installs without prompts or onboarding. After a successful install, GTK onboarding is preferred and the whiptail wizard remains the fallback; declining or postponing onboarding does not invalidate the installation.
@@ -67,6 +72,7 @@ Or any of these individually:
 simplemode-onboarding   # GTK graphical setup
 simplemode-wizard       # Terminal wizard fallback
 simplemode-assistant    # Knowledge base + typo assistant
+simplemode-mcp          # MCP server for a configured AI client (starts only when launched)
 aie hello               # Ask the AI assistant one question
 ocr ~/Pictures/receipt.png      # Extract text from an image anywhere in the system
 simplemode-center       # Applications, settings, and help hub
@@ -78,6 +84,26 @@ linutil                 # System toolbox
 Use `aie`, not `/aie`: the leading `/` means “look for a file at the filesystem root,” while `aie` runs the installed command from your PATH.
 
 See the [AIE user manual](docs/aie-user-manual.md) for examples, offline mode, and custom local knowledge.
+See [local agent setup](docs/agent-ready.md) for Ollama readiness and OpenClaw, Hermes, Paperclip, and OpenAI-compatible configuration.
+See [AI integration with MCP](docs/ai-integration.md) to connect a compatible client.
+See [Optional hybrid RAG](docs/hybrid-rag.md) for Haystack + FastEmbed installation, offline provisioning, fallback, and evaluation.
+See the [user and demonstration guide](docs/USER_GUIDE.md) for Settings, offline dictation, troubleshooting, and final-year demonstration steps.
+The [audit and benchmark report](docs/FINAL_YEAR_AUDIT.md) records measured results, fixed defects, and checks that still require the target desktop.
+See the [7 November 2026 development audit](docs/AUDIT_2026-11-07.md) for the latest test results and measurement limits.
+See [follow-up fixes and current blockers](docs/FIX_FOLLOWUP_2026-10-30.md) for GTK environment repair, native settings controls, working MCP configuration, and target validation.
+
+### Offline dictation
+
+Open **Dictation / Speech Note** in the Hub, or run `simplemode-dictation launch` after installation.
+Speech Note must already be installed and configured with a local speech model.
+From a developer checkout, use `python3 tools/dictation.py doctor` to check available backends.
+Local WAV transcription is also supported with an existing whisper.cpp model:
+
+```bash
+python3 tools/dictation.py transcribe recording.wav --model /path/to/ggml-base.bin
+```
+
+The adapter never downloads a model automatically. On Wayland, use Speech Note and copy the recognized text; the default nerd-dictation typing adapter is restricted to X11.
 
 ### Developer checkout
 
@@ -247,6 +273,14 @@ AIE_PROVIDER=offline aie "How do I connect to Wi-Fi?"
 See [docs/roadmap.md](docs/roadmap.md) for detailed breakdown, [docs/evaluation.md](docs/evaluation.md) for the user-study plan, and [docs/future-arch.md](docs/future-arch.md) for the future Arch-based port.
 
 ## 🧪 Testing
+
+Run a reproducible audit from the developer checkout (no software installation or model downloads):
+
+```bash
+python3 tools/audit_runner.py --output /tmp/smos-audit-new
+```
+
+Use a new output directory for each run. Read its JSON and logs for failures and skipped or unavailable checks; mocked GUI/backend tests do not establish live desktop or microphone performance.
 
 ```bash
 # Test the wizard

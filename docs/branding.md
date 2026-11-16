@@ -8,15 +8,18 @@ SimpleMode OS uses the SiMod mark in separate layers. Update the source asset on
 | --- | --- | --- |
 | Light surfaces and application menus | `debian/branding/icons/simplemode.svg` | Black SiMod mark |
 | Dark dock, boot, and dark UI | `debian/branding/icons/simplemode-white.svg` | White SiMod mark |
-| Plymouth splash | `debian/branding/plymouth/simplemode/simplemode-white.png` | 300 × 320 transparent white raster, generated from the supplied PNG |
+| GDM login screen / greeter | `debian/branding/icons/simplemode-login-white.svg` | 30 × 32 px white SiMod mark for dark greeter background |
+| GDM login screen (light fallback) | `debian/branding/icons/simplemode-login.svg` | 30 × 32 px black SiMod mark |
+| Plymouth splash | `debian/branding/plymouth/simplemode/simplemode-white.png` | 150 × 160 transparent white raster |
 
-Keep the SVG files as the master artwork. The Plymouth PNG is intentionally smaller so the startup logo remains legible rather than filling the screen.
+Keep the SVG files as the master artwork. The Plymouth PNG and login screen assets are intentionally small so the logo stays discreet during startup and at the password prompt. GDM renders its watermark at intrinsic image dimensions without CSS constraints.
 
 ## Size rules
 
 | Location | Size rule |
 | --- | --- |
-| Plymouth boot splash | Fixed 300 × 320 px raster, centered |
+| Plymouth boot splash | Fixed 150 × 160 px raster, centered |
+| GDM login screen watermark | Fixed 30 × 32 px SVG / raster, centered near screen bottom |
 | GNOME dock/app grid | Symbolic SVG; GNOME chooses the user’s dock scale |
 | GTK onboarding sidebar | 34 × 36 px |
 | GTK hub header | 28 × 30 px |
@@ -35,6 +38,7 @@ Do not use the original 3005 × 2670 PNG directly in an interface. It is a sourc
 | Loading screen after firmware | `debian/branding/plymouth/simplemode/` |
 | Login/startup shell artwork | `debian/branding/apply-live.sh` rebuilds the GDM and Yaru GNOME resource bundles with the SiMod mark |
 | GNOME dock and app-grid button | Yaru action icons installed by `apply-live.sh` and the dock favourites in `chroot-setup.sh` |
+| GNOME application icons | `simod` icon theme installed from `debian/branding/icons/simod/` and selected by the GNOME schema override |
 | Application menu and desktop launchers | `simplemode-center.desktop`, `simplemode-onboarding.desktop`, and `install.sh` |
 | GTK onboarding and hub | `onboarding/app.py` and `onboarding/hub.py` |
 | Browser prototype | `demo/branding/`, `demo/js/desktop.js`, and `demo/js/onboarding.js` |
@@ -62,7 +66,7 @@ The Dell logo shown at the earliest power-on stage comes from the computer firmw
 When changing the logo later:
 
 1. Replace the black and white SVG source files.
-2. Regenerate `debian/branding/plymouth/simplemode/simplemode-white.png` at roughly 300 px high with transparency.
+2. Regenerate the Plymouth logo at 150 × 160 px and the GDM logo at 30 × 32 px with transparency.
 3. Test on both light and dark GNOME themes.
 4. Run the live script or rebuild the ISO, then reboot to test the boot and login screens.
 5. Restore from `/var/backups/simod-branding-*` if a distribution upgrade overwrites a system theme file.

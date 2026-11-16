@@ -1,0 +1,6 @@
+......sss                                                              [100%]
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_mcp.py:46: MCP SDK unavailable in this interpreter
+SKIPPED [1] tests/test_mcp.py:156: MCP SDK unavailable in this interpreter
+SKIPPED [1] tests/test_mcp.py:180: MCP SDK unavailable in this interpreter
+6 passed, 3 skipped, 2 subtests passed in 2.09s

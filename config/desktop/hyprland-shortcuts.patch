@@ -1,0 +1,41 @@
+--- a/hyprland.conf
++++ b/hyprland.conf
+@@ -38,7 +38,7 @@
+ # ------------------------------------------------------------------------------
+ # DEFAULT APPLICATIONS
+ # ------------------------------------------------------------------------------
+-$terminal    = ptyxis --new-window
++$terminal = /home/j/.local/bin/alacritty
+ $menu        = fuzzel
+ $filemanager = nautilus
+ $browser     = google-chrome
+@@ -182,14 +182,14 @@
+ binde = SUPER, K, movefocus, u
+ 
+ # Move / Swap Windows
+-binde = SUPER SHIFT, Left, movewindow, l
+-binde = SUPER SHIFT, Right, movewindow, r
+-binde = SUPER SHIFT, Up, movewindow, u
+-binde = SUPER SHIFT, Down, movewindow, d
+-binde = SUPER SHIFT, H, movewindow, l
+-binde = SUPER SHIFT, L, movewindow, r
+-binde = SUPER SHIFT, K, movewindow, u
+-binde = SUPER SHIFT, J, movewindow, d
++binde = SUPER SHIFT, Left, swapwindow, l
++binde = SUPER SHIFT, Right, swapwindow, r
++binde = SUPER SHIFT, Up, swapwindow, u
++binde = SUPER SHIFT, Down, swapwindow, d
++binde = SUPER SHIFT, H, swapwindow, l
++binde = SUPER SHIFT, L, swapwindow, r
++binde = SUPER SHIFT, K, swapwindow, u
++binde = SUPER SHIFT, J, swapwindow, d
+ 
+ # Window Resizing
+ binde = SUPER CTRL, Left, resizeactive, -30 0
+@@ -239,3 +239,6 @@
+ bindel = , XF86AudioRaiseVolume, exec, wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+
+ bindel = , XF86AudioLowerVolume, exec, wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-
+ bindl  = , XF86AudioMute, exec, wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle
++
++# SimpleMode responsiveness preset
++source = /home/j/.config/hypr/simplemode-performance.conf

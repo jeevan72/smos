@@ -1,0 +1,6 @@
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+    import assistant.mcp_server
+  File "/home/j/Desktop/smos/smos/assistant/mcp_server.py", line 9, in <module>
+    from mcp.server import MCPServer
+ModuleNotFoundError: No module named 'mcp'

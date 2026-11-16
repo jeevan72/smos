@@ -1,0 +1,5 @@
+.......................................s................................ [ 55%]
+.........................................................                [100%]
+=========================== short test summary info ============================
+SKIPPED [1] assistant/test_hybrid_rag.py:141: Opt-in integration requires installed Haystack/FastEmbed and cached model
+128 passed, 1 skipped in 12.72s

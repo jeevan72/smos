@@ -1,0 +1,21 @@
+{
+  "kind": "real local Tesseract, synthetic clean image; no scan/photo quality claim",
+  "adapter": "system CLI",
+  "expected": "SIMPLEMODE 42",
+  "answers": [
+    "SIMPLEMODE 42",
+    "SIMPLEMODE 42",
+    "SIMPLEMODE 42"
+  ],
+  "correct": 3,
+  "n": 3,
+  "median_ms": 470.81919700008257,
+  "p95_ms": 490.8229580000807,
+  "max_ms": 490.8229580000807,
+  "serial_ops_per_second": 2.2369012520715463,
+  "samples_ms": [
+    470.81919700008257,
+    379.49885299997277,
+    490.8229580000807
+  ]
+}

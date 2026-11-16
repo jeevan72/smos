@@ -78,6 +78,23 @@ elif [ -f "${PROJECT_DIR}/debian/branding/icons/simplemode.svg" ]; then
     echo "[✓] SiMod logo installed"
 fi
 
+# GDM greeter / login screen watermark branding
+if [ -f "${PROJECT_DIR}/debian/branding/icons/simplemode-login-white.svg" ]; then
+    install -Dm644 "${PROJECT_DIR}/debian/branding/icons/simplemode-login-white.svg" \
+        /usr/share/pixmaps/ubuntu-logo-text-dark.svg
+    install -Dm644 "${PROJECT_DIR}/debian/branding/icons/simplemode-login.svg" \
+        /usr/share/pixmaps/ubuntu-logo-text.svg
+    if [ -f "${PROJECT_DIR}/debian/branding/icons/simplemode-login-white.png" ]; then
+        install -Dm644 "${PROJECT_DIR}/debian/branding/icons/simplemode-login-white.png" \
+            /usr/share/pixmaps/ubuntu-logo-text-dark.png
+        install -Dm644 "${PROJECT_DIR}/debian/branding/icons/simplemode-login.png" \
+            /usr/share/pixmaps/ubuntu-logo-text.png
+    fi
+    install -Dm644 "${PROJECT_DIR}/debian/branding/icons/simplemode-white.svg" \
+        /usr/share/pixmaps/ubuntu-logo.svg
+    echo "[✓] SiMod GDM login screen branding installed"
+fi
+
 # Replace the Ubuntu spinner with the SiMod Plymouth theme during startup.
 if [ -f "${PROJECT_DIR}/debian/branding/plymouth/simplemode/simplemode.plymouth" ]; then
     install -d /usr/share/plymouth/themes/simplemode
@@ -146,7 +163,7 @@ apt install -y \
     whiptail dialog figlet \
     firefox vlc gimp libreoffice \
     gnome-tweaks gnome-shell-extensions gnome-shell-extension-dash-to-panel gnome-shell-extension-ubuntu-dock \
-    synaptic gdebi timeshift \
+    synaptic gdebi gnome-software gnome-software-plugin-snap gnome-software-plugin-flatpak snapd timeshift \
     htop neofetch curl wget git nano \
     network-manager network-manager-gnome \
     gnome-accessibility-themes orca onboard \
@@ -157,6 +174,77 @@ apt install -y \
     2>/dev/null || echo "[!] Some packages may not be available"
 
 echo "[✓] Packages installed"
+
+# Wine is optional because availability varies between Debian and Ubuntu releases.
+if apt install -y wine; then
+    install -d /usr/share/applications
+    cat > /usr/share/applications/simplemode-wine.desktop <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Windows application (Wine)
+Comment=Run a Windows installer or application with Wine
+Exec=wine %f
+TryExec=wine
+Icon=application-x-ms-dos-executable
+Terminal=false
+NoDisplay=true
+MimeType=application/x-ms-dos-executable;application/x-msdownload;application/x-msdos-program;application/vnd.microsoft.portable-executable;
+EOF
+    command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database /usr/share/applications || true
+else
+    echo "[!] Wine unavailable; Windows executable support must be installed later"
+fi
+
+# Make locally downloaded Debian packages open in GNOME Software for every user.
+# Keep unrelated MIME defaults already configured in the image.
+python3 - <<'PY'
+from pathlib import Path
+
+path = Path("/etc/xdg/mimeapps.list")
+section = "[Default Applications]"
+defaults = {
+    "application/vnd.debian.binary-package": "gnome-software-local-file-packagekit.desktop",
+    "application/x-deb": "gnome-software-local-file-packagekit.desktop",
+    "application/x-ms-dos-executable": "simplemode-wine.desktop",
+    "application/x-msdownload": "simplemode-wine.desktop",
+    "application/x-msdos-program": "simplemode-wine.desktop",
+    "application/vnd.microsoft.portable-executable": "simplemode-wine.desktop",
+    "application/vnd.snap": "gnome-software-local-file-snap.desktop",
+    "application/vnd.flatpak": "gnome-software-local-file-flatpak.desktop",
+    "application/vnd.flatpak.ref": "gnome-software-local-file-flatpak.desktop",
+    "application/vnd.flatpak.repo": "gnome-software-local-file-flatpak.desktop",
+}
+if not Path("/usr/share/applications/simplemode-wine.desktop").exists():
+    defaults = {key: value for key, value in defaults.items() if value != "simplemode-wine.desktop"}
+lines = path.read_text().splitlines() if path.exists() else []
+if section not in lines:
+    if lines and lines[-1] != "":
+        lines.append("")
+    lines.append(section)
+start = lines.index(section) + 1
+end = next((i for i in range(start, len(lines)) if lines[i].startswith("[")), len(lines))
+for mime_type, desktop_id in defaults.items():
+    key = f"{mime_type}="
+    matching = [i for i in range(start, end) if lines[i].startswith(key)]
+    if matching:
+        lines[matching[0]] = f"{key}{desktop_id};"
+        for i in reversed(matching[1:]):
+            del lines[i]
+            end -= 1
+    else:
+        lines.insert(end, f"{key}{desktop_id};")
+        end += 1
+path.parent.mkdir(parents=True, exist_ok=True)
+path.write_text("\n".join(lines) + "\n")
+PY
+echo "[✓] .deb files open with GNOME Software"
+
+# Provide a Flatpak catalogue to GNOME Software when the build has network access.
+if command -v flatpak >/dev/null 2>&1; then
+    flatpak remote-add --if-not-exists --system flathub \
+        https://dl.flathub.org/repo/flathub.flatpakrepo >/dev/null 2>&1 \
+        || echo "[!] Flathub could not be configured; add it later from Software settings"
+fi
 
 #------------------------------------------------------
 # 3. Remove Unwanted Packages
@@ -183,15 +271,36 @@ mkdir -p "${SIMPLEMODE_DIR}"
 cp -r "${PROJECT_DIR}/assistant" "${SIMPLEMODE_DIR}/"
 cp -r "${PROJECT_DIR}/knowledge" "${SIMPLEMODE_DIR}/"
 cp -r "${PROJECT_DIR}/onboarding" "${SIMPLEMODE_DIR}/"
+install -Dm644 "${PROJECT_DIR}/tools/agent_ready.py" "${SIMPLEMODE_DIR}/tools/agent_ready.py"
+cat > /usr/local/bin/simplemode-agents <<'AGENTEOF'
+#!/bin/sh
+set -eu
+exec python3 /opt/simplemode/tools/agent_ready.py "$@"
+AGENTEOF
+chmod +x /usr/local/bin/simplemode-agents
+# Dictation is standard-library only; copy the adapter without installing backends/models.
+install -Dm644 "${PROJECT_DIR}/tools/dictation.py" "${SIMPLEMODE_DIR}/tools/dictation.py"
+install -Dm755 "${PROJECT_DIR}/tools/simplemode_voice.py" "${SIMPLEMODE_DIR}/tools/simplemode_voice.py"
+install -Dm755 "${PROJECT_DIR}/tools/setup_simplemode_voice.sh" "${SIMPLEMODE_DIR}/tools/setup_simplemode_voice.sh"
 cp "${PROJECT_DIR}/requirements.txt" "${SIMPLEMODE_DIR}/"
+cp "${PROJECT_DIR}/requirements-hybrid.txt" "${SIMPLEMODE_DIR}/"
 cp "${PROJECT_DIR}/simplemode-assistant.sh" "${SIMPLEMODE_DIR}/"
 cp "${PROJECT_DIR}/simplemode-wizard.sh" "${SIMPLEMODE_DIR}/"
 cp "${PROJECT_DIR}/simplemode-onboarding" "${SIMPLEMODE_DIR}/"
 echo "[✓] SimpleMode files copied to ${SIMPLEMODE_DIR}"
 
 # Set up Python venv for the assistant
-python3 -m venv ${SIMPLEMODE_DIR}/venv
+python3 -m venv --system-site-packages "${SIMPLEMODE_DIR}/venv"
 ${SIMPLEMODE_DIR}/venv/bin/pip install -q -r "${SIMPLEMODE_DIR}/requirements.txt" 2>/dev/null || true
+if [ "${SMOS_INSTALL_HYBRID:-0}" = "1" ]; then
+    "${SIMPLEMODE_DIR}/venv/bin/pip" install -q -r "${SIMPLEMODE_DIR}/requirements-hybrid.txt"
+fi
+if [ "${SMOS_BUILD_RAG_NATIVE:-0}" = "1" ]; then
+    "${SIMPLEMODE_DIR}/venv/bin/python" "${PROJECT_DIR}/tools/build_rag_native.py" \
+        --destination "${SIMPLEMODE_DIR}/assistant" || {
+        echo "[!] Native index build failed; using the Python indexer."
+    }
+fi
 echo "[✓] Python environment set up"
 
 # Create launcher script in /usr/local/bin
@@ -205,6 +314,26 @@ exec /opt/simplemode/venv/bin/python /opt/simplemode/assistant/assistant.py \
     --mode "$MODE" "$@"
 LAUNCHEOF
 chmod +x /usr/local/bin/simplemode-assistant
+
+cat > /usr/local/bin/simplemode-mcp <<'MCPEOF'
+#!/bin/sh
+set -e
+export SIMPLEMODE_INSTALL_ROOT="/opt/simplemode"
+export SIMPLEMODE_KNOWLEDGE_DIR="${SIMPLEMODE_KNOWLEDGE_DIR:-/opt/simplemode/knowledge}"
+exec "${SIMPLEMODE_MCP_PYTHON:-/opt/simplemode/venv/bin/python}" /opt/simplemode/assistant/mcp_server.py
+MCPEOF
+chmod +x /usr/local/bin/simplemode-mcp
+
+cat > /usr/local/bin/simplemode-dictation <<'DICTEOF'
+#!/bin/sh
+set -e
+if [ "$#" -eq 0 ]; then
+    set -- launch
+fi
+exec /opt/simplemode/venv/bin/python /opt/simplemode/tools/dictation.py "$@"
+DICTEOF
+chmod +x /usr/local/bin/simplemode-dictation
+/usr/local/bin/simplemode-dictation --help >/dev/null
 
 cat > /usr/local/bin/simplemode-ocr <<'OCREOF'
 #!/bin/sh
@@ -265,12 +394,21 @@ chmod +x /usr/local/bin/simplemode-onboarding
 cat > /usr/local/bin/simplemode-center <<'HUBEOF'
 #!/bin/sh
 set -e
+if [ "$#" -eq 1 ]; then
+    case "$1" in
+        --toggle|--shortcuts)
+            if gapplication action org.simplemode.Hub "${1#--}" 2>/dev/null; then
+                exit 0
+            fi
+            ;;
+    esac
+fi
 export PYTHONPATH="/opt/simplemode:${PYTHONPATH:-}"
 exec /opt/simplemode/venv/bin/python -m onboarding.hub "$@"
 HUBEOF
 chmod +x /usr/local/bin/simplemode-center
 
-echo "[✓] Commands installed: aie, ocr, simplemode-ocr, simplemode-assistant, simplemode-wizard, simplemode-onboarding, simplemode-center"
+echo "[✓] Commands installed: simplemode-dictation, aie, ocr, simplemode-ocr, simplemode-assistant, simplemode-mcp, simplemode-wizard, simplemode-onboarding, simplemode-center"
 
 # Put the SiMod hub and setup app in the desktop application menu/dock.
 mkdir -p /usr/share/applications
@@ -433,10 +571,22 @@ mkdir -p /usr/share/glib-2.0/schemas/
 cat > /usr/share/glib-2.0/schemas/99_simplemode.gschema.override <<'SCHEMAEOF'
 [org.gnome.desktop.interface]
 gtk-theme='Adwaita-dark'
-icon-theme='Adwaita'
+icon-theme='simod'
 font-name='Noto Sans 11'
 document-font-name='Noto Sans 11'
 monospace-font-name='Noto Sans Mono 11'
+enable-animations=false
+
+[org.gnome.desktop.peripherals.keyboard]
+delay=250
+repeat-interval=20
+
+[org.gnome.mutter]
+edge-tiling=true
+
+[org.gnome.mutter.keybindings]
+toggle-tiled-left=['<Super>Left']
+toggle-tiled-right=['<Super>Right']
 
 [org.gnome.desktop.background]
 picture-uri='file:///usr/share/backgrounds/smos-default.png'
@@ -448,7 +598,7 @@ titlebar-font='Noto Sans Bold 11'
 button-layout='close,minimize,maximize:'
 
 [org.gnome.shell]
-favorite-apps=['simplemode-center.desktop', 'simplemode-onboarding.desktop', 'firefox.desktop', 'org.gnome.Nautilus.desktop', 'org.gnome.Terminal.desktop', 'libreoffice-writer.desktop', 'org.gnome.Settings.desktop']
+favorite-apps=['simplemode-center.desktop', 'simplemode-onboarding.desktop', 'org.gnome.Software.desktop', 'firefox.desktop', 'org.gnome.Nautilus.desktop', 'org.gnome.Terminal.desktop', 'libreoffice-writer.desktop', 'org.gnome.Settings.desktop']
 SCHEMAEOF
 
 glib-compile-schemas /usr/share/glib-2.0/schemas/ 2>/dev/null || true
@@ -467,6 +617,15 @@ chmod +x /usr/local/bin/simplemode-welcome
 
 # Create autostart entry (runs on first login)
 mkdir -p /etc/skel/.config/autostart
+cat > /etc/skel/.config/autostart/simplemode-center.desktop <<'CENTEREOF'
+[Desktop Entry]
+Type=Application
+Name=SimpleMode app center
+Exec=/usr/local/bin/simplemode-center --background
+OnlyShowIn=GNOME;Unity;
+X-GNOME-Autostart-enabled=true
+Terminal=false
+CENTEREOF
 cat > /etc/skel/.config/autostart/simplemode-welcome.desktop <<'AUTOEOF'
 [Desktop Entry]
 Type=Application
@@ -474,6 +633,7 @@ Name=SimpleMode Welcome
 Comment=First-boot setup wizard for SimpleMode OS
 Exec=/usr/local/bin/simplemode-welcome
 X-GNOME-Autostart-enabled=true
+X-GNOME-Autostart-Delay=8
 Terminal=false
 AUTOEOF
 

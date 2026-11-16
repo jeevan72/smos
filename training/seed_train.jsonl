@@ -1,0 +1,12 @@
+{"id": "seed_train_memory", "question": "Show memory totals in mebibytes.", "context": "The documented read-only command for this task is: free -m", "accepted": ["free -m"], "synthetic": true}
+{"id": "seed_train_cpu", "question": "Show the number of available processing units.", "context": "The documented read-only command for this task is: nproc", "accepted": ["nproc"], "synthetic": true}
+{"id": "seed_train_blocks", "question": "List block devices without modifying them.", "context": "The documented read-only command for this task is: lsblk", "accepted": ["lsblk"], "synthetic": true}
+{"id": "seed_train_clock", "question": "Show the system time and synchronization status.", "context": "The documented read-only command for this task is: timedatectl status", "accepted": ["timedatectl status"], "synthetic": true}
+{"id": "seed_train_host", "question": "Show the system hostname details.", "context": "The documented read-only command for this task is: hostnamectl status", "accepted": ["hostnamectl status"], "synthetic": true}
+{"id": "seed_train_kernel", "question": "Show only the kernel release.", "context": "The documented read-only command for this task is: uname -r", "accepted": ["uname -r"], "synthetic": true}
+{"id": "seed_train_services", "question": "List failed systemd units without paging.", "context": "The documented read-only command for this task is: systemctl --failed --no-pager", "accepted": ["systemctl --failed --no-pager"], "synthetic": true}
+{"id": "seed_train_swap", "question": "List active swap devices and files.", "context": "The documented read-only command for this task is: swapon --show", "accepted": ["swapon --show"], "synthetic": true}
+{"id": "seed_train_mounts", "question": "Display the mounted filesystem tree.", "context": "The documented read-only command for this task is: findmnt", "accepted": ["findmnt"], "synthetic": true}
+{"id": "seed_train_pci", "question": "List PCI devices.", "context": "The documented read-only command for this task is: lspci", "accepted": ["lspci"], "synthetic": true}
+{"id": "seed_train_usb", "question": "List USB devices.", "context": "The documented read-only command for this task is: lsusb", "accepted": ["lsusb"], "synthetic": true}
+{"id": "seed_train_load", "question": "Show current uptime and load averages.", "context": "The documented read-only command for this task is: uptime", "accepted": ["uptime"], "synthetic": true}

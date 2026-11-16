@@ -1,0 +1,7 @@
+{
+  "two_tiled_windows": true,
+  "resize": true,
+  "move": true,
+  "floating_round_trip": true,
+  "resize_dispatch_and_goal_ms": 3.017544999238453
+}

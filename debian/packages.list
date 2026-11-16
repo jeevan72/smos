@@ -30,6 +30,10 @@ gnome-shell-extension-ubuntu-dock
 dconf-editor
 synaptic
 gdebi
+gnome-software
+gnome-software-plugin-snap
+gnome-software-plugin-flatpak
+snapd
 timeshift
 stacer
 gnome-terminal

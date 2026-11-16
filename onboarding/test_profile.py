@@ -1,4 +1,5 @@
 from pathlib import Path
+import json
 
 import pytest
 
@@ -66,3 +67,29 @@ def test_legacy_profile_is_valid_when_complete(tmp_path: Path) -> None:
     )
 
     assert has_valid_profile(tmp_path)
+
+
+@pytest.mark.parametrize("field,value", [
+    ("high_contrast", "false"), ("high_contrast", 1),
+    ("schema_version", True), ("schema_version", "1"),
+    ("selected_software", "vlc"), ("selected_software", [None]),
+    ("selected_software", [123]),
+])
+def test_profile_rejects_mistyped_json_fields(tmp_path, field, value):
+    path = tmp_path / ".config/simplemode/profile.json"
+    path.parent.mkdir(parents=True)
+    data = {"user_type": "beginner", "desktop_style": "linux", field: value}
+    path.write_text(json.dumps(data))
+    with pytest.raises(ValueError):
+        load_profile(tmp_path)
+    assert not has_valid_profile(tmp_path)
+
+
+@pytest.mark.parametrize("data", [[], None, "beginner"])
+def test_profile_rejects_non_object_json(tmp_path, data):
+    path = tmp_path / ".config/simplemode/profile.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps(data))
+    with pytest.raises(ValueError, match="JSON object"):
+        load_profile(tmp_path)
+    assert not has_valid_profile(tmp_path)

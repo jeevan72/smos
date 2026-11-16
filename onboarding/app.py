@@ -17,6 +17,7 @@ except (ImportError, ValueError) as error:
     raise SystemExit(f"GTK4 dependencies are unavailable: {error}") from error
 
 from .desktop import DesktopAdapter
+from .layout import flow_grid, scroll_page
 from .profile import Profile, save_profile
 from .software import App, load_catalog, plan_apt, run_transaction
 
@@ -44,12 +45,13 @@ class OnboardingWindow(Gtk.ApplicationWindow):
     def __init__(self, application: Gtk.Application) -> None:
         super().__init__(application=application, title="SimpleMode setup")
         self.set_default_size(980, 680)
-        self.set_size_request(720, 560)
+        self.set_size_request(360, 420)
         self.user_type = "beginner"
         self.desktop_style = "linux"
         self.selected_software: set[str] = set()
         self.apps = load_catalog(ROOT / "catalog.toml")
         self.pages = Gtk.Stack(transition_type=Gtk.StackTransitionType.SLIDE_LEFT_RIGHT)
+        self.pages.set_vexpand(True)
         self.steps = ["Mode", "Layout", "Software", "Review"]
         self.step_labels: list[Gtk.Label] = []
         self.status_label = Gtk.Label()
@@ -58,7 +60,7 @@ class OnboardingWindow(Gtk.ApplicationWindow):
         self._build()
 
     def _build(self) -> None:
-        root = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         root.add_css_class("window-root")
         self.set_child(root)
         root.append(self._build_sidebar())
@@ -73,16 +75,14 @@ class OnboardingWindow(Gtk.ApplicationWindow):
 
     def _build_sidebar(self) -> Gtk.Widget:
         sidebar = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
-        sidebar.set_size_request(220, -1)
-        sidebar.set_margin_top(32)
-        sidebar.set_margin_bottom(32)
-        sidebar.set_margin_start(28)
+        sidebar.set_margin_top(16)
+        sidebar.set_margin_bottom(8)
+        sidebar.set_margin_start(20)
         sidebar.set_margin_end(20)
         brand_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-        logo = Gtk.Picture.new_for_filename(str(LOGO_PATH)) if LOGO_PATH.exists() else None
+        logo = Gtk.Image.new_from_file(str(LOGO_PATH)) if LOGO_PATH.exists() else None
         if logo is not None:
-            logo.set_size_request(34, 36)
-            logo.set_can_shrink(True)
+            logo.set_pixel_size(36)
             brand_row.append(logo)
         brand = Gtk.Label(label="SimpleMode")
         brand.set_xalign(0)
@@ -94,6 +94,7 @@ class OnboardingWindow(Gtk.ApplicationWindow):
         subtitle.set_wrap(True)
         subtitle.add_css_class("muted")
         sidebar.append(subtitle)
+        steps = flow_grid(4, spacing=4)
         for index, step in enumerate(self.steps):
             label = Gtk.Label(label=f"{index + 1}  {step}")
             label.set_xalign(0)
@@ -101,12 +102,11 @@ class OnboardingWindow(Gtk.ApplicationWindow):
             if index == 0:
                 label.add_css_class("step-active")
             self.step_labels.append(label)
-            sidebar.append(label)
-        note = Gtk.Label(label="You can change these choices later by running simplemode-wizard.")
+            steps.append(label)
+        sidebar.append(scroll_page(steps, natural_height=True))
+        note = Gtk.Label(label="You can change these choices later in SimpleMode Settings.")
         note.set_xalign(0)
         note.set_wrap(True)
-        note.set_valign(Gtk.Align.END)
-        note.set_vexpand(True)
         note.add_css_class("muted")
         sidebar.append(note)
         return sidebar
@@ -133,19 +133,21 @@ class OnboardingWindow(Gtk.ApplicationWindow):
         return bar
 
     def _add_pages(self) -> None:
-        self.pages.add_named(self._choice_page("Choose your experience", "The desktop will adjust its scale and guidance to match you.", MODE_INFO, "mode"), "mode")
-        self.pages.add_named(self._choice_page("Choose your layout", "These are layout presets inspired by familiar desktop conventions.", STYLE_INFO, "style"), "style")
+        self.pages.add_named(scroll_page(self._choice_page("Choose your experience", "The desktop will adjust its scale and guidance to match you.", MODE_INFO, "mode")), "mode")
+        self.pages.add_named(scroll_page(self._choice_page("Choose your layout", "These are layout presets inspired by familiar desktop conventions.", STYLE_INFO, "style")), "style")
         self.pages.add_named(self._software_page(), "software")
-        self.pages.add_named(self._review_page(), "review")
+        self.pages.add_named(scroll_page(self._review_page()), "review")
         self.pages.set_visible_child_name("mode")
 
     def _choice_page(self, title: str, description: str, choices: dict[str, tuple[str, str]], kind: str) -> Gtk.Widget:
         page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
-        page.set_margin_top(42)
-        page.set_margin_start(42)
-        page.set_margin_end(42)
+        page.set_margin_top(20)
+        page.set_margin_start(20)
+        page.set_margin_end(20)
+        page.set_margin_bottom(20)
         title_label = Gtk.Label(label=title)
         title_label.set_xalign(0)
+        title_label.set_wrap(True)
         title_label.add_css_class("title")
         page.append(title_label)
         detail = Gtk.Label(label=description)
@@ -158,7 +160,10 @@ class OnboardingWindow(Gtk.ApplicationWindow):
         for key, (name, text) in choices.items():
             button = Gtk.CheckButton()
             button.set_active(key == (self.user_type if kind == "mode" else self.desktop_style))
-            button.set_label(f"{name}\n{text}")
+            label = Gtk.Label(label=f"{name}\n{text}")
+            label.set_wrap(True)
+            label.set_xalign(0)
+            button.set_child(label)
             button.set_hexpand(True)
             button.set_halign(Gtk.Align.FILL)
             button.add_css_class("choice")
@@ -180,11 +185,12 @@ class OnboardingWindow(Gtk.ApplicationWindow):
 
     def _software_page(self) -> Gtk.Widget:
         page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
-        page.set_margin_top(42)
-        page.set_margin_start(42)
-        page.set_margin_end(42)
+        page.set_margin_top(20)
+        page.set_margin_start(20)
+        page.set_margin_end(20)
         title = Gtk.Label(label="Choose software")
         title.set_xalign(0)
+        title.set_wrap(True)
         title.add_css_class("title")
         page.append(title)
         detail = Gtk.Label(label="Included apps are already part of SimpleMode. Select optional apps to install after your desktop is configured.")
@@ -252,11 +258,13 @@ class OnboardingWindow(Gtk.ApplicationWindow):
 
     def _review_page(self) -> Gtk.Widget:
         page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
-        page.set_margin_top(42)
-        page.set_margin_start(42)
-        page.set_margin_end(42)
+        page.set_margin_top(20)
+        page.set_margin_start(20)
+        page.set_margin_end(20)
+        page.set_margin_bottom(20)
         title = Gtk.Label(label="Review your setup")
         title.set_xalign(0)
+        title.set_wrap(True)
         title.add_css_class("title")
         page.append(title)
         self.review_label = Gtk.Label()

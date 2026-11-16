@@ -1,0 +1,735 @@
+{
+  "genuine_hybrid_comparison": false,
+  "split": "test",
+  "note": "Synthetic development dataset; no general quality claim. A lexical fallback is not a hybrid benchmark.",
+  "engines": {
+    "lexical": {
+      "actual_backend": "python",
+      "fallback_reason": null,
+      "top1_accuracy": 0.9166666666666666,
+      "recall_at_3": 0.9583333333333334,
+      "mrr_at_3": 0.9305555555555555,
+      "negative_rejection": 1.0,
+      "first_request_ms": 0.8224610000979737,
+      "subsequent_median_ms": 0.10312149998981113,
+      "results": [
+        {
+          "query": "My laptop will not join the WiFi hotspot",
+          "relevant": [
+            "wifi.md"
+          ],
+          "results": [
+            "wifi.md",
+            "wifi.md"
+          ],
+          "top1": true,
+          "recall3": 1.0,
+          "rr": 1.0,
+          "ms": 0.8224610000979737
+        },
+        {
+          "query": "Troubleshoot a disconnected wireless network",
+          "relevant": [
+            "wifi.md"
+          ],
+          "results": [
+            "wifi.md",
+            "printer.md"
+          ],
+          "top1": true,
+          "recall3": 1.0,
+          "rr": 1.0,
+          "ms": 0.11715599998751713
+        },
+        {
+          "query": "Add a printer and send a test page",
+          "relevant": [
+            "printer.md"
+          ],
+          "results": [
+            "printer.md",
+            "printer.md"
+          ],
+          "top1": true,
+          "recall3": 1.0,
+          "rr": 1.0,
+          "ms": 0.12183499995899183
+        },
+        {
+          "query": "A print job is trapped in the queue",
+          "relevant": [
+            "printer.md"
+          ],
+          "results": [
+            "printer.md"
+          ],
+          "top1": true,
+          "recall3": 1.0,
+          "rr": 1.0,
+          "ms": 0.07286900006420183
+        },
+        {
+          "query": "Convert screenshot text into copyable words using OCR",
+          "relevant": [
+            "ocr.md"
+          ],
+          "results": [
+            "ocr.md"
+          ],
+          "top1": true,
+          "recall3": 1.0,
+          "rr": 1.0,
+          "ms": 0.16381200009618624
+        },
+        {
+          "query": "Read the words in a PNG image with tesseract",
+          "relevant": [
+            "ocr.md"
+          ],
+          "results": [
+            "ocr.md"
+          ],
+          "top1": true,
+          "recall3": 1.0,
+          "rr": 1.0,
+          "ms": 0.13773099999525584
+        },
+        {
+          "query": "Find and install applications through GNOME Software",
+          "relevant": [
+            "software.md"
+          ],
+          "results": [
+            "software.md",
+            "software.md",
+            "files.md"
+          ],
+          "top1": true,
+          "recall3": 1.0,
+          "rr": 1.0,
+          "ms": 0.2217979999841191
+        },
+        {
+          "query": "Remove an installed application package",
+          "relevant": [
+            "software.md"
+          ],
+          "results": [
+            "software.md"
+          ],
+          "top1": true,
+          "recall3": 1.0,
+          "rr": 1.0,
+          "ms": 0.151777000041875
+        },
+        {
+          "query": "Apply the latest system updates safely",
+          "relevant": [
+            "updates.md"
+          ],
+          "results": [
+            "updates.md",
+            "updates.md"
+          ],
+          "top1": true,
+          "recall3": 1.0,
+          "rr": 1.0,
+          "ms": 0.13291300001583295
+        },
+        {
+          "query": "Use Software Updater for security patches",
+          "relevant": [
+            "updates.md"
+          ],
+          "results": [
+            "software.md",
+            "software.md",
+            "updates.md"
+          ],
+          "top1": false,
+          "recall3": 1.0,
+          "rr": 0.3333333333333333,
+          "ms": 0.15826000003471563
+        },
+        {
+          "query": "A directory says access denied when I open it",
+          "relevant": [
+            "permissions.md"
+          ],
+          "results": [
+            "permissions.md",
+            "permissions.md"
+          ],
+          "top1": true,
+          "recall3": 1.0,
+          "rr": 1.0,
+          "ms": 0.1468289999593253
+        },
+        {
+          "query": "Understand chmod and chown for file ownership",
+          "relevant": [
+            "permissions.md"
+          ],
+          "results": [
+            "permissions.md",
+            "permissions.md"
+          ],
+          "top1": true,
+          "recall3": 1.0,
+          "rr": 1.0,
+          "ms": 0.09994899994580919
+        },
+        {
+          "query": "How do I copy and paste a directory?",
+          "relevant": [
+            "files.md"
+          ],
+          "results": [
+            "files.md",
+            "permissions.md"
+          ],
+          "top1": true,
+          "recall3": 1.0,
+          "rr": 1.0,
+          "ms": 0.07847599999877275
+        },
+        {
+          "query": "Restore a document I put in Trash",
+          "relevant": [
+            "files.md"
+          ],
+          "results": [
+            "files.md"
+          ],
+          "top1": true,
+          "recall3": 1.0,
+          "rr": 1.0,
+          "ms": 0.07286599998224119
+        },
+        {
+          "query": "Diagnose why the desktop feels slow during inference",
+          "relevant": [
+            "performance.md"
+          ],
+          "results": [
+            "performance.md"
+          ],
+          "top1": true,
+          "recall3": 1.0,
+          "rr": 1.0,
+          "ms": 0.10346399994887179
+        },
+        {
+          "query": "The machine is sluggish and swap is active",
+          "relevant": [
+            "performance.md"
+          ],
+          "results": [
+            "performance.md"
+          ],
+          "top1": true,
+          "recall3": 1.0,
+          "rr": 1.0,
+          "ms": 0.06343899997318658
+        },
+        {
+          "query": "Change screen orientation from landscape to portrait",
+          "relevant": [
+            "display.md"
+          ],
+          "results": [
+            "display.md"
+          ],
+          "top1": true,
+          "recall3": 1.0,
+          "rr": 1.0,
+          "ms": 0.09807200001432648
+        },
+        {
+          "query": "My mouse has cursor framebuffer blit failures",
+          "relevant": [
+            "display.md"
+          ],
+          "results": [
+            "display.md"
+          ],
+          "top1": true,
+          "recall3": 1.0,
+          "rr": 1.0,
+          "ms": 0.08355800002846081
+        },
+        {
+          "query": "Which Qwen tag is configured for the assistant?",
+          "relevant": [
+            "qwen.md"
+          ],
+          "results": [
+            "qwen.md"
+          ],
+          "top1": true,
+          "recall3": 1.0,
+          "rr": 1.0,
+          "ms": 0.07528000003276247
+        },
+        {
+          "query": "Can the local Ollama language model run offline?",
+          "relevant": [
+            "qwen.md"
+          ],
+          "results": [
+            "qwen.md"
+          ],
+          "top1": true,
+          "recall3": 1.0,
+          "rr": 1.0,
+          "ms": 0.1510129999360288
+        },
+        {
+          "query": "Explain what a terminal emulator is",
+          "relevant": [
+            "terminal.md"
+          ],
+          "results": [
+            "terminal.md",
+            "terminal.md"
+          ],
+          "top1": true,
+          "recall3": 1.0,
+          "rr": 1.0,
+          "ms": 0.10277900003075047
+        },
+        {
+          "query": "Where can I type Linux shell commands?",
+          "relevant": [
+            "terminal.md"
+          ],
+          "results": [
+            "qwen.md"
+          ],
+          "top1": false,
+          "recall3": 0.0,
+          "rr": 0.0,
+          "ms": 0.11161800000536459
+        },
+        {
+          "query": "Find the built-in Linutil maintenance utility",
+          "relevant": [
+            "toolbox.md"
+          ],
+          "results": [
+            "toolbox.md",
+            "files.md"
+          ],
+          "top1": true,
+          "recall3": 1.0,
+          "rr": 1.0,
+          "ms": 0.09508100004040898
+        },
+        {
+          "query": "Open the SimpleMode toolbox from Applications",
+          "relevant": [
+            "toolbox.md"
+          ],
+          "results": [
+            "toolbox.md"
+          ],
+          "top1": true,
+          "recall3": 1.0,
+          "rr": 1.0,
+          "ms": 0.11750700002721715
+        },
+        {
+          "query": "photosynthesis xyz189",
+          "relevant": [],
+          "results": [],
+          "top1": true,
+          "recall3": true,
+          "rr": 0.0,
+          "ms": 0.026196000021627697
+        },
+        {
+          "query": "volcanic geology xyz992",
+          "relevant": [],
+          "results": [],
+          "top1": true,
+          "recall3": true,
+          "rr": 0.0,
+          "ms": 0.021611000079246878
+        },
+        {
+          "query": "sourdough recipe xyz551",
+          "relevant": [],
+          "results": [],
+          "top1": true,
+          "recall3": true,
+          "rr": 0.0,
+          "ms": 0.01888500003133231
+        }
+      ]
+    },
+    "hybrid": {
+      "actual_backend": "lexical-fallback",
+      "fallback_reason": "ModuleNotFoundError: No module named 'haystack'",
+      "top1_accuracy": 0.9166666666666666,
+      "recall_at_3": 0.9583333333333334,
+      "mrr_at_3": 0.9305555555555555,
+      "negative_rejection": 1.0,
+      "first_request_ms": 1.2537410000277305,
+      "subsequent_median_ms": 0.11961050000763862,
+      "results": [
+        {
+          "query": "My laptop will not join the WiFi hotspot",
+          "relevant": [
+            "wifi.md"
+          ],
+          "results": [
+            "wifi.md",
+            "wifi.md"
+          ],
+          "top1": true,
+          "recall3": 1.0,
+          "rr": 1.0,
+          "ms": 1.2537410000277305
+        },
+        {
+          "query": "Troubleshoot a disconnected wireless network",
+          "relevant": [
+            "wifi.md"
+          ],
+          "results": [
+            "wifi.md",
+            "printer.md"
+          ],
+          "top1": true,
+          "recall3": 1.0,
+          "rr": 1.0,
+          "ms": 0.11490099996080971
+        },
+        {
+          "query": "Add a printer and send a test page",
+          "relevant": [
+            "printer.md"
+          ],
+          "results": [
+            "printer.md",
+            "printer.md"
+          ],
+          "top1": true,
+          "recall3": 1.0,
+          "rr": 1.0,
+          "ms": 0.13160599996808742
+        },
+        {
+          "query": "A print job is trapped in the queue",
+          "relevant": [
+            "printer.md"
+          ],
+          "results": [
+            "printer.md"
+          ],
+          "top1": true,
+          "recall3": 1.0,
+          "rr": 1.0,
+          "ms": 0.08781300005011872
+        },
+        {
+          "query": "Convert screenshot text into copyable words using OCR",
+          "relevant": [
+            "ocr.md"
+          ],
+          "results": [
+            "ocr.md"
+          ],
+          "top1": true,
+          "recall3": 1.0,
+          "rr": 1.0,
+          "ms": 0.18408599999020225
+        },
+        {
+          "query": "Read the words in a PNG image with tesseract",
+          "relevant": [
+            "ocr.md"
+          ],
+          "results": [
+            "ocr.md"
+          ],
+          "top1": true,
+          "recall3": 1.0,
+          "rr": 1.0,
+          "ms": 0.15364099999715108
+        },
+        {
+          "query": "Find and install applications through GNOME Software",
+          "relevant": [
+            "software.md"
+          ],
+          "results": [
+            "software.md",
+            "software.md",
+            "files.md"
+          ],
+          "top1": true,
+          "recall3": 1.0,
+          "rr": 1.0,
+          "ms": 0.21440399996208725
+        },
+        {
+          "query": "Remove an installed application package",
+          "relevant": [
+            "software.md"
+          ],
+          "results": [
+            "software.md"
+          ],
+          "top1": true,
+          "recall3": 1.0,
+          "rr": 1.0,
+          "ms": 0.18439200005104794
+        },
+        {
+          "query": "Apply the latest system updates safely",
+          "relevant": [
+            "updates.md"
+          ],
+          "results": [
+            "updates.md",
+            "updates.md"
+          ],
+          "top1": true,
+          "recall3": 1.0,
+          "rr": 1.0,
+          "ms": 0.147632999983216
+        },
+        {
+          "query": "Use Software Updater for security patches",
+          "relevant": [
+            "updates.md"
+          ],
+          "results": [
+            "software.md",
+            "software.md",
+            "updates.md"
+          ],
+          "top1": false,
+          "recall3": 1.0,
+          "rr": 0.3333333333333333,
+          "ms": 0.17113299998072762
+        },
+        {
+          "query": "A directory says access denied when I open it",
+          "relevant": [
+            "permissions.md"
+          ],
+          "results": [
+            "permissions.md",
+            "permissions.md"
+          ],
+          "top1": true,
+          "recall3": 1.0,
+          "rr": 1.0,
+          "ms": 0.1634850000300503
+        },
+        {
+          "query": "Understand chmod and chown for file ownership",
+          "relevant": [
+            "permissions.md"
+          ],
+          "results": [
+            "permissions.md",
+            "permissions.md"
+          ],
+          "top1": true,
+          "recall3": 1.0,
+          "rr": 1.0,
+          "ms": 0.12659300000450457
+        },
+        {
+          "query": "How do I copy and paste a directory?",
+          "relevant": [
+            "files.md"
+          ],
+          "results": [
+            "files.md",
+            "permissions.md"
+          ],
+          "top1": true,
+          "recall3": 1.0,
+          "rr": 1.0,
+          "ms": 0.092918999939684
+        },
+        {
+          "query": "Restore a document I put in Trash",
+          "relevant": [
+            "files.md"
+          ],
+          "results": [
+            "files.md"
+          ],
+          "top1": true,
+          "recall3": 1.0,
+          "rr": 1.0,
+          "ms": 0.0832350000337101
+        },
+        {
+          "query": "Diagnose why the desktop feels slow during inference",
+          "relevant": [
+            "performance.md"
+          ],
+          "results": [
+            "performance.md"
+          ],
+          "top1": true,
+          "recall3": 1.0,
+          "rr": 1.0,
+          "ms": 0.12205500001982728
+        },
+        {
+          "query": "The machine is sluggish and swap is active",
+          "relevant": [
+            "performance.md"
+          ],
+          "results": [
+            "performance.md"
+          ],
+          "top1": true,
+          "recall3": 1.0,
+          "rr": 1.0,
+          "ms": 0.07707300005677098
+        },
+        {
+          "query": "Change screen orientation from landscape to portrait",
+          "relevant": [
+            "display.md"
+          ],
+          "results": [
+            "display.md"
+          ],
+          "top1": true,
+          "recall3": 1.0,
+          "rr": 1.0,
+          "ms": 0.11213299990231462
+        },
+        {
+          "query": "My mouse has cursor framebuffer blit failures",
+          "relevant": [
+            "display.md"
+          ],
+          "results": [
+            "display.md"
+          ],
+          "top1": true,
+          "recall3": 1.0,
+          "rr": 1.0,
+          "ms": 0.09624900008020632
+        },
+        {
+          "query": "Which Qwen tag is configured for the assistant?",
+          "relevant": [
+            "qwen.md"
+          ],
+          "results": [
+            "qwen.md"
+          ],
+          "top1": true,
+          "recall3": 1.0,
+          "rr": 1.0,
+          "ms": 0.08956199997101066
+        },
+        {
+          "query": "Can the local Ollama language model run offline?",
+          "relevant": [
+            "qwen.md"
+          ],
+          "results": [
+            "qwen.md"
+          ],
+          "top1": true,
+          "recall3": 1.0,
+          "rr": 1.0,
+          "ms": 0.16567600005146232
+        },
+        {
+          "query": "Explain what a terminal emulator is",
+          "relevant": [
+            "terminal.md"
+          ],
+          "results": [
+            "terminal.md",
+            "terminal.md"
+          ],
+          "top1": true,
+          "recall3": 1.0,
+          "rr": 1.0,
+          "ms": 0.11716599999544997
+        },
+        {
+          "query": "Where can I type Linux shell commands?",
+          "relevant": [
+            "terminal.md"
+          ],
+          "results": [
+            "qwen.md"
+          ],
+          "top1": false,
+          "recall3": 0.0,
+          "rr": 0.0,
+          "ms": 0.14703499994084268
+        },
+        {
+          "query": "Find the built-in Linutil maintenance utility",
+          "relevant": [
+            "toolbox.md"
+          ],
+          "results": [
+            "toolbox.md",
+            "files.md"
+          ],
+          "top1": true,
+          "recall3": 1.0,
+          "rr": 1.0,
+          "ms": 0.0974829999904614
+        },
+        {
+          "query": "Open the SimpleMode toolbox from Applications",
+          "relevant": [
+            "toolbox.md"
+          ],
+          "results": [
+            "toolbox.md"
+          ],
+          "top1": true,
+          "recall3": 1.0,
+          "rr": 1.0,
+          "ms": 0.12675599998601683
+        },
+        {
+          "query": "photosynthesis xyz189",
+          "relevant": [],
+          "results": [],
+          "top1": true,
+          "recall3": true,
+          "rr": 0.0,
+          "ms": 0.03431699997236137
+        },
+        {
+          "query": "volcanic geology xyz992",
+          "relevant": [],
+          "results": [],
+          "top1": true,
+          "recall3": true,
+          "rr": 0.0,
+          "ms": 0.027123999984723923
+        },
+        {
+          "query": "sourdough recipe xyz551",
+          "relevant": [],
+          "results": [],
+          "top1": true,
+          "recall3": true,
+          "rr": 0.0,
+          "ms": 0.025445999995099555
+        }
+      ]
+    }
+  }
+}

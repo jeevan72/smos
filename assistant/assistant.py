@@ -22,6 +22,7 @@ try:
     from .intents import DEFAULT_CLASSIFIER, RequestKind, classify_request
     from .providers import AnswerProvider, DEFAULT_MODEL, ExtractiveProvider, build_provider
     from .rag import LocalRag, RagChunk, RagRouter
+    from .retrieval import build_retriever
     from .system_context import SystemContextCollector, SystemFact
     from .safety import SafetyLevel, confirm, evaluate_argv
     from .ocr import OcrError, extract_text
@@ -29,6 +30,7 @@ except ImportError:  # Direct execution from the installed assistant directory.
     from intents import DEFAULT_CLASSIFIER, RequestKind, classify_request
     from providers import AnswerProvider, DEFAULT_MODEL, ExtractiveProvider, build_provider
     from rag import LocalRag, RagChunk, RagRouter
+    from retrieval import build_retriever
     from system_context import SystemContextCollector, SystemFact
     from safety import SafetyLevel, confirm, evaluate_argv
     from ocr import OcrError, extract_text
@@ -452,18 +454,57 @@ def _safe_text(value: str) -> Text:
 
 
 class SimpleModeAssistant:
-    def __init__(self, knowledge_dir: str, mode: str = "beginner", confirm_fn: Callable[[str], str] | None = None, provider: AnswerProvider | None = None, rag_knowledge_dirs: Iterable[str | Path] = (), system_context: SystemContextCollector | None = None, action_confirm_fn: Callable[[str], str] | None = None, action_runner: Callable[[tuple[str, ...]], int] | None = None):
+    def __init__(self, knowledge_dir: str, mode: str = "beginner", confirm_fn: Callable[[str], str] | None = None, provider: AnswerProvider | None = None, rag_knowledge_dirs: Iterable[str | Path] = (), system_context: SystemContextCollector | None = None, action_confirm_fn: Callable[[str], str] | None = None, action_runner: Callable[[tuple[str, ...]], int] | None = None, learned_dir: str | Path | None = None, rag_policy_path: str | Path | None = None, retrieval_engine: str | None = None):
         self.pagetree = PageTree(knowledge_dir)
         self.mode = mode
         self.history: list[dict[str, object]] = []
         self.confirm_fn = confirm_fn or (lambda prompt: Prompt.ask(prompt, choices=["y", "n"], default="y"))
         self.provider = provider or build_provider()
-        knowledge_roots = (knowledge_dir, *rag_knowledge_dirs)
-        self.rag = LocalRag(knowledge_roots)
+        self.learned_dir = Path(learned_dir).resolve() if learned_dir else (Path.home() / ".local/share/smos/learned")
+        self._knowledge_roots = (knowledge_dir, *rag_knowledge_dirs, self.learned_dir)
+        self._rag: LocalRag | None = None
+        self._rag_policy_path = rag_policy_path
+        self._retrieval_engine = retrieval_engine
         self.rag_router = RagRouter()
         self.system_context = system_context or SystemContextCollector()
         self.action_confirm_fn = action_confirm_fn or confirm
         self.action_runner = action_runner or self._run_action
+
+    @property
+    def rag(self) -> LocalRag:
+        """Load documentation only when a turn actually needs retrieval."""
+        if self._rag is None:
+            self._rag = build_retriever(self._knowledge_roots, engine=self._retrieval_engine, policy_path=self._rag_policy_path)
+        return self._rag
+
+    def learn(self, text: str, topic: str | None = None) -> Path:
+        """Record an explicit user lesson or problem-fix pair into local persistent knowledge."""
+        text = text.strip()
+        if not topic:
+            if ":" in text:
+                parts = text.split(":", 1)
+                topic = parts[0].strip()
+                content = parts[1].strip()
+            else:
+                words = [w for w in re.findall(r"[a-zA-Z0-9]+", text) if len(w) > 2]
+                topic = " ".join(words[:3]).title() if words else "Lesson"
+                content = text
+        else:
+            content = text
+
+        slug = re.sub(r"[^a-z0-9]+", "_", topic.casefold()).strip("_") or "learned_lesson"
+        file_path = self.learned_dir / f"{slug}.md"
+
+        body = (
+            f"# {topic.title()} (Learned Experience)\n\n"
+            f"> Locally learned rule from user experience.\n\n"
+            f"## Guidance\n{content}\n"
+        )
+        self.learned_dir.mkdir(parents=True, exist_ok=True)
+        file_path.write_text(body, encoding="utf-8")
+        if self._rag is not None:
+            self._rag.reload()
+        return file_path
 
     @staticmethod
     def _run_action(argv: tuple[str, ...]) -> int:
@@ -494,6 +535,18 @@ class SimpleModeAssistant:
             corrected = corrected[:start] + replacement + corrected[end:]
         return corrected, True
 
+    @staticmethod
+    def _quick_file_extension_answer(query: str) -> str | None:
+        """Handle the common shell-script extension question without model latency."""
+        normalized = re.sub(r"[?!.]+$", "", query.casefold().strip())
+        normalized = re.sub(r"\s+", " ", normalized)
+        if re.fullmatch(
+            r"(?:(?:what(?: is| does)?|meaning of|explain)\s+)?(?:a\s+)?\.sh(?:\s+(?:file|extension))?",
+            normalized,
+        ) or normalized in {"what .sh", "what does .sh mean", "what is .sh"}:
+            return "A `.sh` file is a plain-text shell script: a file containing commands for a shell such as Bash."
+        return None
+
 
     def process(self, user_input: str) -> bool:
         original = user_input.strip()
@@ -512,6 +565,20 @@ class SimpleModeAssistant:
         if control == "commands":
             self._show_commands()
             turn["status"] = "commands"
+            self.history.append(turn)
+            return True
+
+        if original.casefold().startswith("learn ") or original.casefold().startswith("teach "):
+            lesson_content = original.split(maxsplit=1)[1]
+            saved = self.learn(lesson_content)
+            console.print(Panel(
+                f"Saved to local knowledge base:\n[bold cyan]{saved}[/]\n\n"
+                f"🧠 This experience will now automatically guide future answers.",
+                title="🤖 Assistant — Learned Experience",
+                border_style="green",
+                box=box.ROUNDED,
+            ))
+            turn["status"] = "learned"
             self.history.append(turn)
             return True
 
@@ -536,6 +603,17 @@ class SimpleModeAssistant:
             self.history.append(turn)
             return True
 
+        quick_answer = self._quick_file_extension_answer(query)
+        if quick_answer:
+            console.print(Panel(
+                _safe_text(quick_answer),
+                title="🤖 Assistant",
+                border_style="bright_blue",
+            ))
+            turn.update({"status": "answer", "topic": "shell_script_extension", "confidence": "deterministic"})
+            self.history.append(turn)
+            return True
+
         plan = package_plan(query)
         if plan is not None:
             self._process_package_plan(plan, turn)
@@ -552,13 +630,24 @@ class SimpleModeAssistant:
             return True
 
         route = self.rag_router.route(query)
-        rag_chunks = self.rag.search(query) if route in {"rag", "system"} else ()
+        # Prioritize locally learned user experiences first, then general RAG if routed
+        # Simple requests need no general index unless user knowledge exists.
+        has_learned = self.learned_dir.is_dir() and any(
+            path.suffix.lower() in {".md", ".txt", ".rst"}
+            for path in self.learned_dir.rglob("*")
+        )
+        candidate_chunks = self.rag.search(query) if route != "simple" or has_learned else ()
+        learned_chunks = tuple(c for c in candidate_chunks if "learned" in str(c.source).lower())
+        if learned_chunks:
+            rag_chunks = candidate_chunks
+        else:
+            rag_chunks = candidate_chunks if route in {"rag", "system"} else ()
         facts = self.system_context.collect(query, intent) if route == "system" else ()
         turn.update({"route": route, "rag_sources": [str(chunk.source) for chunk in rag_chunks], "system_context": [fact.name for fact in facts]})
 
-        if rag_chunks:
+        if rag_chunks or facts:
             self._show_rag_result(rag_chunks, facts, query)
-            turn.update({"status": "answer", "topic": rag_chunks[0].document, "confidence": "retrieved"})
+            turn.update({"status": "answer", "topic": rag_chunks[0].document if rag_chunks else "system diagnostics", "confidence": "retrieved"})
         else:
             result = self.pagetree.lookup_detailed(query, intent)
             if result is None:
@@ -678,6 +767,7 @@ class SimpleModeAssistant:
         table.add_row("aie update", "Runs Nala update, then upgrade; asks once")
         table.add_row("aie \"question\"", "Answers a general Linux question using Qwen and local guides")
         table.add_row("aie ocr <image>", "Extracts text locally from an image with Tesseract OCR")
+        table.add_row("aie learn <topic>: <lesson>", "Teaches the assistant a custom rule or verified fix")
         table.add_row("AIE_PROVIDER=offline aie \"question\"", "Uses only local guides, without Qwen")
         console.print(table)
         console.print(_safe_text("Every system-changing command needs explicit confirmation. Type quit to leave."))
@@ -690,17 +780,37 @@ def main():
     parser.add_argument("--provider", default="ollama", choices=["offline", "ollama"], help="Answer provider; Ollama uses the compact local Qwen model, offline returns reviewed local knowledge")
     parser.add_argument("--ollama-model", default=DEFAULT_MODEL, help="Local Ollama model when --provider=ollama")
     parser.add_argument("--rag-knowledge", action="append", default=[], metavar="DIR", help="Additional local documentation directory for on-demand RAG (may be repeated)")
+    parser.add_argument("--retrieval", choices=("lexical", "hybrid"), default=None, help="Retrieval engine; defaults to SIMPLEMODE_RETRIEVAL or lexical")
+    parser.add_argument("--rag-policy", type=Path, help="Optional trained local RAG policy JSON; invalid policies fall back to lexical retrieval")
     parser.add_argument("--ask", metavar="QUESTION", help="Answer one question and exit (useful for scripts and testing)")
     parser.add_argument("--ocr-image", metavar="IMAGE", help="Extract text from one image with local Tesseract OCR")
     parser.add_argument("--ocr-lang", default="eng", metavar="LANG", help="Tesseract language code(s), e.g. eng or eng+deu")
     parser.add_argument("--ocr-psm", type=int, default=3, metavar="MODE", help="Tesseract page segmentation mode (0-13)")
-    parser.add_argument("command", nargs="*", metavar="COMMAND", help="Use 'ocr IMAGE' as a shortcut for --ocr-image IMAGE")
+    parser.add_argument("command", nargs="*", metavar="COMMAND", help="Use 'ocr IMAGE' or 'learn LESSON'")
     parser.add_argument("--debug", action="store_true", help="Show diagnostic logging")
     args = parser.parse_args()
     if args.debug:
         logging.basicConfig(level=logging.DEBUG)
 
     if args.command:
+        if args.command[0].casefold() == "learn":
+            lesson_text = " ".join(args.command[1:]).strip()
+            if not lesson_text:
+                console.print("Usage: aie learn <lesson text or topic: lesson>")
+                return 1
+            knowledge_dir = args.knowledge
+            if not os.path.isabs(knowledge_dir):
+                knowledge_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", knowledge_dir)
+            assistant = SimpleModeAssistant(knowledge_dir, args.mode, provider=build_provider("offline"))
+            saved = assistant.learn(lesson_text)
+            console.print(Panel(
+                f"Saved to local knowledge base:\n[bold cyan]{saved}[/]\n\n"
+                f"🧠 This experience will now automatically guide future answers.",
+                title="🤖 Assistant — Learned Experience",
+                border_style="green",
+                box=box.ROUNDED,
+            ))
+            return 0
         if args.ocr_image or args.ask or args.command[0].casefold() != "ocr" or len(args.command) != 2:
             parser.error("use 'ocr IMAGE' by itself, or use --ocr-image IMAGE")
         args.ocr_image = args.command[1]
@@ -726,7 +836,7 @@ def main():
         system_knowledge = Path("/etc/aie/knowledge")
         if system_knowledge.is_dir():
             rag_dirs.append(system_knowledge)
-        assistant = SimpleModeAssistant(knowledge_dir, args.mode, provider=build_provider(args.provider, args.ollama_model), rag_knowledge_dirs=rag_dirs)
+        assistant = SimpleModeAssistant(knowledge_dir, args.mode, provider=build_provider(args.provider, args.ollama_model), rag_knowledge_dirs=rag_dirs, rag_policy_path=args.rag_policy, retrieval_engine=args.retrieval)
     except (OSError, ValueError) as error:
         console.print(_safe_text(f"Error: Knowledge base is unavailable: {error}"))
         return 1

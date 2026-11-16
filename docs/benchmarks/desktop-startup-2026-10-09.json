@@ -1,0 +1,497 @@
+{
+  "before": {
+    "launcher_settlement": {
+      "samples_ms": [
+        831.6654090003794,
+        1999.0774610005246,
+        828.4276469994438,
+        1225.384808999479,
+        770.5969320004442,
+        725.4821919996175,
+        733.5424440007046
+      ],
+      "median_ms": 828.4276469994438,
+      "min_ms": 725.4821919996175,
+      "max_ms": 1999.0774610005246
+    },
+    "terminal_process_to_map": {
+      "samples_ms": [
+        3641.1218849998477,
+        3654.3048489993453,
+        3211.2239259995476,
+        3288.088983000307,
+        3308.2124279999334,
+        3494.7829829998227,
+        3404.342961999646
+      ],
+      "median_ms": 3404.342961999646,
+      "min_ms": 3211.2239259995476,
+      "max_ms": 3654.3048489993453
+    },
+    "tiling_dispatch_round_trip": {
+      "samples_ms": [
+        2.7919579997615074,
+        3.309079000246129,
+        1.3321409996933653,
+        1.9988499998362386,
+        0.8368250000785338,
+        1.1578590001590783,
+        3.024132000064128,
+        3.5300080007800716,
+        0.5661320001308923,
+        0.8927879998736898,
+        0.5907389995627454,
+        0.4739149999295478,
+        1.5241399996739347,
+        1.2486929999795393,
+        0.7714960001976578,
+        0.5443190002552001,
+        0.7649620001757285,
+        1.11244900017482,
+        0.6441900004574563,
+        0.6006209996485268,
+        1.8738119997578906,
+        1.710206000097969,
+        1.5904010006124736,
+        0.6744940001226496,
+        2.0906189993183943,
+        1.1480949997348944,
+        1.0112030004165717,
+        0.9577060000083293
+      ],
+      "median_ms": 1.1302719999548572,
+      "min_ms": 0.4739149999295478,
+      "max_ms": 3.5300080007800716
+    },
+    "applications": 69,
+    "limits": "Launcher includes IPC and polling overhead; excludes compositor layer animation. Terminal is a fresh process with warm OS caches, on a hidden workspace. Tiling records command acknowledgement, not displayed frames."
+  },
+  "gl-before": {
+    "launcher_settlement": null,
+    "terminal_process_to_map": {
+      "samples_ms": [
+        3780.1938600005087,
+        3528.0445469998085,
+        3250.4916309999317,
+        3317.108993999682
+      ],
+      "median_ms": 3422.576770499745,
+      "min_ms": 3250.4916309999317,
+      "max_ms": 3780.1938600005087
+    },
+    "tiling_dispatch_round_trip": {
+      "samples_ms": [
+        3.5161939995305147,
+        1.0357369992561871,
+        2.0034399994983687,
+        0.9218449995387346,
+        0.6580449999091798,
+        0.8161989999280195,
+        0.5584170003203326,
+        2.169510000385344,
+        1.5182110000750981,
+        0.7655390008949325,
+        0.6843579994892934,
+        2.5156210003842716,
+        1.27238999994006,
+        1.1128989999633632,
+        0.7220320003398228,
+        0.7471440003428143
+      ],
+      "median_ms": 0.9787909993974608,
+      "min_ms": 0.5584170003203326,
+      "max_ms": 3.5161939995305147
+    },
+    "applications": 69,
+    "renderer_override": "gl",
+    "limits": "Launcher includes IPC and polling overhead; excludes compositor layer animation. Terminal is a fresh process with warm OS caches, on a hidden workspace. Tiling records command acknowledgement, not displayed frames."
+  },
+  "no-vulkan-before": {
+    "launcher_settlement": null,
+    "terminal_process_to_map": {
+      "samples_ms": [
+        3526.927520000754,
+        3292.8243790001943,
+        3373.147506999885,
+        3174.5326789996398
+      ],
+      "median_ms": 3332.9859430000397,
+      "min_ms": 3174.5326789996398,
+      "max_ms": 3526.927520000754
+    },
+    "tiling_dispatch_round_trip": {
+      "samples_ms": [
+        1.3708199994653114,
+        1.7458539996368927,
+        1.455091000025277,
+        3.3897339999384712,
+        1.0641990002113744,
+        0.7848510003896081,
+        0.5576929997914704,
+        0.5273650003800867,
+        0.7341370001086034,
+        1.281851000385359,
+        3.1991819996619597,
+        0.7180459997471189,
+        2.4894039997889195,
+        1.1102830003437703,
+        1.2730710004689172,
+        0.9793079998416943
+      ],
+      "median_ms": 1.1916770004063437,
+      "min_ms": 0.5273650003800867,
+      "max_ms": 3.3897339999384712
+    },
+    "applications": 69,
+    "renderer_override": null,
+    "disable_vulkan": true,
+    "limits": "Launcher includes IPC and polling overhead; excludes compositor layer animation. Terminal is a fresh process with warm OS caches, on a hidden workspace. Tiling records command acknowledgement, not displayed frames."
+  },
+  "after-service": {
+    "launcher_settlement": {
+      "samples_ms": [
+        487.6699030000964,
+        442.7117609993729,
+        432.34474699966086,
+        421.64460200001486,
+        403.48203299981833,
+        458.41184699929727,
+        409.89254800024355
+      ],
+      "median_ms": 432.34474699966086,
+      "min_ms": 403.48203299981833,
+      "max_ms": 487.6699030000964
+    },
+    "terminal_process_to_map": {
+      "samples_ms": [
+        3438.1779760005884,
+        3775.683699000183,
+        3378.8357579996955,
+        3276.001666999946,
+        3275.288112999988,
+        3349.2011839998668,
+        3473.5068829995726
+      ],
+      "median_ms": 3378.8357579996955,
+      "min_ms": 3275.288112999988,
+      "max_ms": 3775.683699000183
+    },
+    "tiling_dispatch_round_trip": {
+      "samples_ms": [
+        0.8375370007343008,
+        1.1305919997539604,
+        0.6898550000187242,
+        0.5331330003173207,
+        6.118328999946243,
+        2.9134710002836073,
+        1.4974979994804016,
+        5.868569999620377,
+        0.7026670000414015,
+        0.8033619997149799,
+        0.6491260000984767,
+        0.5241150001893402,
+        2.57050199979858,
+        1.2058370002705487,
+        0.8200530000976869,
+        0.5624619998343405,
+        0.8211009999286034,
+        1.084700999854249,
+        0.709074999576842,
+        0.5449579994092346,
+        1.6204789999392233,
+        1.0404010008642217,
+        2.4597700003141654,
+        0.6483569995907601,
+        3.8518229994224384,
+        3.2472559996676864,
+        5.240706999757094,
+        2.412279999589373
+      ],
+      "median_ms": 1.0625510003592353,
+      "min_ms": 0.5241150001893402,
+      "max_ms": 6.118328999946243
+    },
+    "applications": 69,
+    "renderer_override": null,
+    "disable_vulkan": false,
+    "reuse_instance": false,
+    "limits": "Launcher includes IPC and polling overhead; excludes compositor layer animation. Terminal is a fresh process with warm OS caches, on a hidden workspace. Tiling records command acknowledgement, not displayed frames."
+  },
+  "after-icon-cache": {
+    "launcher_settlement": null,
+    "terminal_process_to_map": {
+      "samples_ms": [
+        3424.965567000072,
+        3335.5292200003532,
+        3211.490450000383,
+        3501.8128960000467
+      ],
+      "median_ms": 3380.2473935002126,
+      "min_ms": 3211.490450000383,
+      "max_ms": 3501.8128960000467
+    },
+    "tiling_dispatch_round_trip": {
+      "samples_ms": [
+        0.905346999388712,
+        1.3625500005218782,
+        0.8910370006560697,
+        1.3995090002936195,
+        1.5810419999979786,
+        2.098042999932659,
+        0.8824719998301589,
+        0.8811460002107196,
+        0.6356690000757226,
+        0.9195259999614791,
+        0.6387040002664435,
+        0.5890070005989401,
+        4.015043999970658,
+        11.189271999683115,
+        4.556718999992881,
+        5.486463000124786
+      ],
+      "median_ms": 1.1410380002416787,
+      "min_ms": 0.5890070005989401,
+      "max_ms": 11.189271999683115
+    },
+    "applications": 69,
+    "renderer_override": null,
+    "disable_vulkan": false,
+    "reuse_instance": false,
+    "limits": "Launcher includes IPC and polling overhead; excludes compositor layer animation. Terminal is a fresh process with warm OS caches, on a hidden workspace. Tiling records command acknowledgement, not displayed frames."
+  },
+  "yaru": {
+    "launcher_settlement": null,
+    "terminal_process_to_map": {
+      "samples_ms": [
+        1607.194113999867,
+        1493.9233320001222,
+        1531.9249610001862,
+        1442.1233889997893
+      ],
+      "median_ms": 1512.9241465001542,
+      "min_ms": 1442.1233889997893,
+      "max_ms": 1607.194113999867
+    },
+    "tiling_dispatch_round_trip": {
+      "samples_ms": [
+        2.478260000316368,
+        4.36760799948388,
+        1.5408630006277235,
+        0.8707070001037209,
+        0.9622229999877163,
+        1.1511769998833188,
+        3.797995000240917,
+        0.6764680001651868,
+        0.7286370000656461,
+        0.8729060000405298,
+        1.0919129999820143,
+        0.8325250000780215,
+        1.1052479994759778,
+        1.5202369995677145,
+        0.8045880003919592,
+        0.6278720002228511
+      ],
+      "median_ms": 1.0270679999848653,
+      "min_ms": 0.6278720002228511,
+      "max_ms": 4.36760799948388
+    },
+    "applications": 69,
+    "renderer_override": null,
+    "disable_vulkan": false,
+    "reuse_instance": false,
+    "limits": "Launcher includes IPC and polling overhead; excludes compositor layer animation. Terminal is a fresh process with warm OS caches, on a hidden workspace. Tiling records command acknowledgement, not displayed frames."
+  },
+  "alacritty": {
+    "launcher_settlement": null,
+    "terminal_process_to_map": {
+      "samples_ms": [
+        592.8364299998066,
+        415.2351450002243,
+        446.55435100048635,
+        418.16442199979065,
+        422.0584830000007,
+        419.3399129999307,
+        450.5431490006231
+      ],
+      "median_ms": 422.0584830000007,
+      "min_ms": 415.2351450002243,
+      "max_ms": 592.8364299998066
+    },
+    "tiling_dispatch_round_trip": {
+      "samples_ms": [
+        2.406167999652098,
+        2.0109289998799795,
+        0.5429380007626605,
+        0.5451639999591862,
+        0.900616000762966,
+        2.5537470000926987,
+        0.9518629995000083,
+        0.7829230007700971,
+        1.027322000481945,
+        0.944735999837576,
+        0.7932290000098874,
+        0.6712929998684558,
+        0.7943270002215286,
+        0.8955419998528669,
+        4.371007000372629,
+        2.937216999271186,
+        1.925859000039054,
+        1.5881260005699005,
+        5.3212979992167675,
+        0.8938649998526671,
+        0.9063280003829277,
+        0.9110099999816157,
+        0.7059570007186267,
+        0.6053480001355638,
+        0.7202930000858032,
+        1.0640440004863194,
+        0.5802810001114267,
+        2.9062730000077863
+      ],
+      "median_ms": 0.9086690001822717,
+      "min_ms": 0.5429380007626605,
+      "max_ms": 5.3212979992167675
+    },
+    "applications": 69,
+    "renderer_override": null,
+    "disable_vulkan": false,
+    "reuse_instance": false,
+    "terminal_binary": "/tmp/smos-desktop-perf/alacritty-package/usr/bin/alacritty",
+    "limits": "Launcher includes IPC and polling overhead; excludes compositor layer animation. Terminal is a fresh process with warm OS caches, on a hidden workspace. Tiling records command acknowledgement, not displayed frames."
+  },
+  "final": {
+    "launcher_settlement": {
+      "samples_ms": [
+        508.11715300005744,
+        450.6176430004416,
+        413.42035500019847,
+        418.0257329999222,
+        428.86420100057876,
+        449.56609699966066,
+        436.0989830001927
+      ],
+      "median_ms": 436.0989830001927,
+      "min_ms": 413.42035500019847,
+      "max_ms": 508.11715300005744
+    },
+    "terminal_process_to_map": {
+      "samples_ms": [
+        447.53990799927124,
+        402.27521500037255,
+        433.456118000322,
+        394.35116599997855,
+        437.03604500024085,
+        502.2188129996721,
+        434.3306760001724
+      ],
+      "median_ms": 434.3306760001724,
+      "min_ms": 394.35116599997855,
+      "max_ms": 502.2188129996721
+    },
+    "tiling_dispatch_round_trip": {
+      "samples_ms": [
+        0.8108410002023447,
+        0.7714909997957875,
+        0.5625350004265783,
+        0.5095329997857334,
+        0.7333479998123948,
+        2.4530519995096256,
+        1.2476740002966835,
+        2.1731750002800254,
+        0.8799919996818062,
+        2.0722010003737523,
+        0.8101599996734876,
+        0.6099350002841675,
+        0.81966800007649,
+        2.420941999844217,
+        0.9905939996315283,
+        0.6825039999966975,
+        3.1544599996777833,
+        2.3316560000239406,
+        6.011118000060378,
+        7.089034999808064,
+        0.7894420004959102,
+        1.9361989998287754,
+        0.6453369996961555,
+        0.5600439999398077,
+        0.7817010000508162,
+        2.254889000141702,
+        0.7393240002784296,
+        0.9597400003258372
+      ],
+      "median_ms": 0.8498299998791481,
+      "min_ms": 0.5095329997857334,
+      "max_ms": 7.089034999808064
+    },
+    "terminal_main_process_rss": {
+      "samples_mib": [
+        125.28515625,
+        125.28125,
+        125.53125,
+        125.390625,
+        125.30078125,
+        125.44140625,
+        125.48828125
+      ],
+      "median_mib": 125.390625
+    },
+    "applications": 70,
+    "renderer_override": null,
+    "disable_vulkan": false,
+    "reuse_instance": false,
+    "terminal_binary": "/home/j/.local/bin/alacritty",
+    "limits": "Launcher includes IPC and polling overhead; excludes compositor layer animation. Terminal uses warm OS caches and a hidden workspace; normally a fresh process unless reuse_instance is true and an instance is already active. Tiling records command acknowledgement, not displayed frames. Memory samples the main process 300 ms after mapping, excluding helpers and GPU memory."
+  },
+  "ptyxis-final": {
+    "launcher_settlement": null,
+    "terminal_process_to_map": {
+      "samples_ms": [
+        1831.7149189997508,
+        1544.5137689994226,
+        1575.6715370007441,
+        1468.597891999707
+      ],
+      "median_ms": 1560.0926530000834,
+      "min_ms": 1468.597891999707,
+      "max_ms": 1831.7149189997508
+    },
+    "tiling_dispatch_round_trip": {
+      "samples_ms": [
+        0.9711339998830226,
+        2.4186489999920013,
+        0.9781700000530691,
+        0.7405189999190043,
+        0.6463529998654849,
+        1.9462009995550034,
+        0.5779200000688434,
+        0.4724829996121116,
+        0.7537800001955475,
+        1.9810119993053377,
+        0.6579900000360794,
+        0.7611410001118202,
+        0.612033999459527,
+        1.8291729993507033,
+        0.6772469996576547,
+        0.5392170005507069
+      ],
+      "median_ms": 0.7471495000572759,
+      "min_ms": 0.4724829996121116,
+      "max_ms": 2.4186489999920013
+    },
+    "terminal_main_process_rss": {
+      "samples_mib": [
+        161.3203125,
+        161.19921875,
+        161.125,
+        161.1640625
+      ],
+      "median_mib": 161.181640625
+    },
+    "applications": 70,
+    "renderer_override": null,
+    "disable_vulkan": false,
+    "reuse_instance": false,
+    "terminal_binary": "ptyxis",
+    "limits": "Launcher includes IPC and polling overhead; excludes compositor layer animation. Terminal uses warm OS caches and a hidden workspace; normally a fresh process unless reuse_instance is true and an instance is already active. Tiling records command acknowledgement, not displayed frames. Memory samples the main process 300 ms after mapping, excluding helpers and GPU memory."
+  }
+}

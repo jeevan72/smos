@@ -1,0 +1,435 @@
+........................................................................ [ 53%]
+.................FFFF.................FFFFFFFF.................          [100%]
+=================================== FAILURES ===================================
+_____________ test_toggle_reuses_one_window_and_opens_applications _____________
+
+application = <hub.SimpleModeHubApplication object at 0x79336cccb180 (onboarding+hub+SimpleModeHubApplication at 0x3f943520)>
+
+    def test_toggle_reuses_one_window_and_opens_applications(application):
+>       command(application, "--background")
+
+onboarding/test_hub_shortcuts.py:35: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+onboarding/test_hub_shortcuts.py:31: in command
+    return application.do_command_line(SimpleNamespace(get_arguments=lambda: ["simplemode-center", *args]))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+onboarding/hub.py:659: in do_command_line
+    self._hub()
+onboarding/hub.py:604: in _hub
+    self.hub_window = SimpleModeHub(self, self.backend)
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+onboarding/hub.py:61: in __init__
+    root.append(self._navigation())
+                ^^^^^^^^^^^^^^^^^^
+onboarding/hub.py:101: in _navigation
+    navigation = flow_grid(5, spacing=6)
+                 ^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+columns = 5, spacing = 6
+
+    def flow_grid(columns: int, spacing: int = 8) -> Gtk.FlowBox:
+>       grid = Gtk.FlowBox()
+               ^^^^^^^^^^^
+E       AttributeError: 'types.SimpleNamespace' object has no attribute 'FlowBox'
+
+onboarding/layout.py:12: AttributeError
+__________________ test_shortcuts_do_not_open_the_app_center ___________________
+
+application = <hub.SimpleModeHubApplication object at 0x79336ca43fc0 (onboarding+hub+SimpleModeHubApplication at 0x3fa0d8f0)>
+
+    def test_shortcuts_do_not_open_the_app_center(application):
+>       command(application, "--shortcuts")
+
+onboarding/test_hub_shortcuts.py:50: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+onboarding/test_hub_shortcuts.py:31: in command
+    return application.do_command_line(SimpleNamespace(get_arguments=lambda: ["simplemode-center", *args]))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+onboarding/hub.py:657: in do_command_line
+    self._toggle_shortcuts()
+onboarding/hub.py:646: in _toggle_shortcuts
+    window = self._shortcuts()
+             ^^^^^^^^^^^^^^^^^
+onboarding/hub.py:629: in _shortcuts
+    window.set_child(scroll_page(page))
+                     ^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+page = <Gtk.Box object at 0x79336ca437c0 (GtkBox at 0x3f96b480)>
+
+    def scroll_page(page: Gtk.Widget, *, natural_height: bool = False) -> Gtk.ScrolledWindow:
+>       scroll = Gtk.ScrolledWindow()
+                 ^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'types.SimpleNamespace' object has no attribute 'ScrolledWindow'
+
+onboarding/layout.py:24: AttributeError
+___________________ test_closing_keeps_the_window_available ____________________
+
+application = <hub.SimpleModeHubApplication object at 0x793372457d40 (onboarding+hub+SimpleModeHubApplication at 0x3f9f6d30)>
+
+    def test_closing_keeps_the_window_available(application):
+>       command(application, "--toggle")
+
+onboarding/test_hub_shortcuts.py:63: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+onboarding/test_hub_shortcuts.py:31: in command
+    return application.do_command_line(SimpleNamespace(get_arguments=lambda: ["simplemode-center", *args]))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+onboarding/hub.py:661: in do_command_line
+    self._toggle_hub()
+onboarding/hub.py:638: in _toggle_hub
+    window = self._hub()
+             ^^^^^^^^^^^
+onboarding/hub.py:604: in _hub
+    self.hub_window = SimpleModeHub(self, self.backend)
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+onboarding/hub.py:61: in __init__
+    root.append(self._navigation())
+                ^^^^^^^^^^^^^^^^^^
+onboarding/hub.py:101: in _navigation
+    navigation = flow_grid(5, spacing=6)
+                 ^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+columns = 5, spacing = 6
+
+    def flow_grid(columns: int, spacing: int = 8) -> Gtk.FlowBox:
+>       grid = Gtk.FlowBox()
+               ^^^^^^^^^^^
+E       AttributeError: 'types.SimpleNamespace' object has no attribute 'FlowBox'
+
+onboarding/layout.py:12: AttributeError
+____________ test_desktop_actions_toggle_without_a_python_relaunch _____________
+
+application = <hub.SimpleModeHubApplication object at 0x793372466d80 (onboarding+hub+SimpleModeHubApplication at 0x3f9d2310)>
+
+    def test_desktop_actions_toggle_without_a_python_relaunch(application):
+        application.activate_action("toggle", None)
+>       assert application.hub_window.get_visible()
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'NoneType' object has no attribute 'get_visible'
+
+onboarding/test_hub_shortcuts.py:74: AttributeError
+----------------------------- Captured stderr call -----------------------------
+Traceback (most recent call last):
+  File "/home/j/Desktop/smos/smos/onboarding/hub.py", line 599, in <lambda>
+    action.connect("activate", lambda _action, _parameter, callback=callback: callback())
+                                                                              ~~~~~~~~^^
+  File "/home/j/Desktop/smos/smos/onboarding/hub.py", line 638, in _toggle_hub
+    window = self._hub()
+  File "/home/j/Desktop/smos/smos/onboarding/hub.py", line 604, in _hub
+    self.hub_window = SimpleModeHub(self, self.backend)
+                      ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^
+  File "/home/j/Desktop/smos/smos/onboarding/hub.py", line 61, in __init__
+    root.append(self._navigation())
+                ~~~~~~~~~~~~~~~~^^
+  File "/home/j/Desktop/smos/smos/onboarding/hub.py", line 101, in _navigation
+    navigation = flow_grid(5, spacing=6)
+  File "/home/j/Desktop/smos/smos/onboarding/layout.py", line 12, in flow_grid
+    grid = Gtk.FlowBox()
+           ^^^^^^^^^^^
+AttributeError: 'types.SimpleNamespace' object has no attribute 'FlowBox'
+___________________ test_pages_fit_resized_windows[hub-360] ____________________
+
+graphical_session = None
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x79335fbbf540>
+width = 360, application = 'hub'
+
+    @pytest.mark.parametrize("width", [360, 640, 1024])
+    @pytest.mark.parametrize("application", ["hub", "setup"])
+    def test_pages_fit_resized_windows(graphical_session, monkeypatch, width, application):
+        from . import hub
+        from .app import OnboardingWindow
+        monkeypatch.setattr(hub, "load_profile", lambda: None)
+        if application == "hub":
+>           window = hub.SimpleModeHub(None)
+                     ^^^^^^^^^^^^^^^^^^^^^^^
+
+onboarding/test_responsive_layout.py:25: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+onboarding/hub.py:61: in __init__
+    root.append(self._navigation())
+                ^^^^^^^^^^^^^^^^^^
+onboarding/hub.py:101: in _navigation
+    navigation = flow_grid(5, spacing=6)
+                 ^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+columns = 5, spacing = 6
+
+    def flow_grid(columns: int, spacing: int = 8) -> Gtk.FlowBox:
+>       grid = Gtk.FlowBox()
+               ^^^^^^^^^^^
+E       AttributeError: 'types.SimpleNamespace' object has no attribute 'FlowBox'
+
+onboarding/layout.py:12: AttributeError
+___________________ test_pages_fit_resized_windows[hub-640] ____________________
+
+graphical_session = None
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x79336caa7460>
+width = 640, application = 'hub'
+
+    @pytest.mark.parametrize("width", [360, 640, 1024])
+    @pytest.mark.parametrize("application", ["hub", "setup"])
+    def test_pages_fit_resized_windows(graphical_session, monkeypatch, width, application):
+        from . import hub
+        from .app import OnboardingWindow
+        monkeypatch.setattr(hub, "load_profile", lambda: None)
+        if application == "hub":
+>           window = hub.SimpleModeHub(None)
+                     ^^^^^^^^^^^^^^^^^^^^^^^
+
+onboarding/test_responsive_layout.py:25: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+onboarding/hub.py:61: in __init__
+    root.append(self._navigation())
+                ^^^^^^^^^^^^^^^^^^
+onboarding/hub.py:101: in _navigation
+    navigation = flow_grid(5, spacing=6)
+                 ^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+columns = 5, spacing = 6
+
+    def flow_grid(columns: int, spacing: int = 8) -> Gtk.FlowBox:
+>       grid = Gtk.FlowBox()
+               ^^^^^^^^^^^
+E       AttributeError: 'types.SimpleNamespace' object has no attribute 'FlowBox'
+
+onboarding/layout.py:12: AttributeError
+___________________ test_pages_fit_resized_windows[hub-1024] ___________________
+
+graphical_session = None
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x79336caa7930>
+width = 1024, application = 'hub'
+
+    @pytest.mark.parametrize("width", [360, 640, 1024])
+    @pytest.mark.parametrize("application", ["hub", "setup"])
+    def test_pages_fit_resized_windows(graphical_session, monkeypatch, width, application):
+        from . import hub
+        from .app import OnboardingWindow
+        monkeypatch.setattr(hub, "load_profile", lambda: None)
+        if application == "hub":
+>           window = hub.SimpleModeHub(None)
+                     ^^^^^^^^^^^^^^^^^^^^^^^
+
+onboarding/test_responsive_layout.py:25: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+onboarding/hub.py:61: in __init__
+    root.append(self._navigation())
+                ^^^^^^^^^^^^^^^^^^
+onboarding/hub.py:101: in _navigation
+    navigation = flow_grid(5, spacing=6)
+                 ^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+columns = 5, spacing = 6
+
+    def flow_grid(columns: int, spacing: int = 8) -> Gtk.FlowBox:
+>       grid = Gtk.FlowBox()
+               ^^^^^^^^^^^
+E       AttributeError: 'types.SimpleNamespace' object has no attribute 'FlowBox'
+
+onboarding/layout.py:12: AttributeError
+__________________ test_pages_fit_resized_windows[setup-360] ___________________
+
+graphical_session = None
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x79336caa7e00>
+width = 360, application = 'setup'
+
+    @pytest.mark.parametrize("width", [360, 640, 1024])
+    @pytest.mark.parametrize("application", ["hub", "setup"])
+    def test_pages_fit_resized_windows(graphical_session, monkeypatch, width, application):
+        from . import hub
+        from .app import OnboardingWindow
+        monkeypatch.setattr(hub, "load_profile", lambda: None)
+        if application == "hub":
+            window = hub.SimpleModeHub(None)
+            stack = window.stack
+            pages = ("home", "apps", "software", "settings", "help")
+        else:
+>           window = OnboardingWindow(None)
+                     ^^^^^^^^^^^^^^^^^^^^^^
+
+onboarding/test_responsive_layout.py:29: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+onboarding/app.py:60: in __init__
+    self._build()
+onboarding/app.py:66: in _build
+    root.append(self._build_sidebar())
+                ^^^^^^^^^^^^^^^^^^^^^
+onboarding/app.py:97: in _build_sidebar
+    steps = flow_grid(4, spacing=4)
+            ^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+columns = 4, spacing = 4
+
+    def flow_grid(columns: int, spacing: int = 8) -> Gtk.FlowBox:
+>       grid = Gtk.FlowBox()
+               ^^^^^^^^^^^
+E       AttributeError: 'types.SimpleNamespace' object has no attribute 'FlowBox'
+
+onboarding/layout.py:12: AttributeError
+__________________ test_pages_fit_resized_windows[setup-640] ___________________
+
+graphical_session = None
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x79336caa7e70>
+width = 640, application = 'setup'
+
+    @pytest.mark.parametrize("width", [360, 640, 1024])
+    @pytest.mark.parametrize("application", ["hub", "setup"])
+    def test_pages_fit_resized_windows(graphical_session, monkeypatch, width, application):
+        from . import hub
+        from .app import OnboardingWindow
+        monkeypatch.setattr(hub, "load_profile", lambda: None)
+        if application == "hub":
+            window = hub.SimpleModeHub(None)
+            stack = window.stack
+            pages = ("home", "apps", "software", "settings", "help")
+        else:
+>           window = OnboardingWindow(None)
+                     ^^^^^^^^^^^^^^^^^^^^^^
+
+onboarding/test_responsive_layout.py:29: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+onboarding/app.py:60: in __init__
+    self._build()
+onboarding/app.py:66: in _build
+    root.append(self._build_sidebar())
+                ^^^^^^^^^^^^^^^^^^^^^
+onboarding/app.py:97: in _build_sidebar
+    steps = flow_grid(4, spacing=4)
+            ^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+columns = 4, spacing = 4
+
+    def flow_grid(columns: int, spacing: int = 8) -> Gtk.FlowBox:
+>       grid = Gtk.FlowBox()
+               ^^^^^^^^^^^
+E       AttributeError: 'types.SimpleNamespace' object has no attribute 'FlowBox'
+
+onboarding/layout.py:12: AttributeError
+__________________ test_pages_fit_resized_windows[setup-1024] __________________
+
+graphical_session = None
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x79336caa64a0>
+width = 1024, application = 'setup'
+
+    @pytest.mark.parametrize("width", [360, 640, 1024])
+    @pytest.mark.parametrize("application", ["hub", "setup"])
+    def test_pages_fit_resized_windows(graphical_session, monkeypatch, width, application):
+        from . import hub
+        from .app import OnboardingWindow
+        monkeypatch.setattr(hub, "load_profile", lambda: None)
+        if application == "hub":
+            window = hub.SimpleModeHub(None)
+            stack = window.stack
+            pages = ("home", "apps", "software", "settings", "help")
+        else:
+>           window = OnboardingWindow(None)
+                     ^^^^^^^^^^^^^^^^^^^^^^
+
+onboarding/test_responsive_layout.py:29: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+onboarding/app.py:60: in __init__
+    self._build()
+onboarding/app.py:66: in _build
+    root.append(self._build_sidebar())
+                ^^^^^^^^^^^^^^^^^^^^^
+onboarding/app.py:97: in _build_sidebar
+    steps = flow_grid(4, spacing=4)
+            ^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+columns = 4, spacing = 4
+
+    def flow_grid(columns: int, spacing: int = 8) -> Gtk.FlowBox:
+>       grid = Gtk.FlowBox()
+               ^^^^^^^^^^^
+E       AttributeError: 'types.SimpleNamespace' object has no attribute 'FlowBox'
+
+onboarding/layout.py:12: AttributeError
+____________________ test_navigation_wraps_on_small_screens ____________________
+
+graphical_session = None
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x79336caa7070>
+
+    def test_navigation_wraps_on_small_screens(graphical_session, monkeypatch):
+        from . import hub
+        monkeypatch.setattr(hub, "load_profile", lambda: None)
+>       window = hub.SimpleModeHub(None)
+                 ^^^^^^^^^^^^^^^^^^^^^^^
+
+onboarding/test_responsive_layout.py:56: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+onboarding/hub.py:61: in __init__
+    root.append(self._navigation())
+                ^^^^^^^^^^^^^^^^^^
+onboarding/hub.py:101: in _navigation
+    navigation = flow_grid(5, spacing=6)
+                 ^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+columns = 5, spacing = 6
+
+    def flow_grid(columns: int, spacing: int = 8) -> Gtk.FlowBox:
+>       grid = Gtk.FlowBox()
+               ^^^^^^^^^^^
+E       AttributeError: 'types.SimpleNamespace' object has no attribute 'FlowBox'
+
+onboarding/layout.py:12: AttributeError
+________ test_settings_exposes_native_controls_without_changing_desktop ________
+
+graphical_session = None
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x79336caa6890>
+
+    def test_settings_exposes_native_controls_without_changing_desktop(graphical_session, monkeypatch):
+        from . import hub
+        monkeypatch.setattr(hub, "load_profile", lambda: None)
+        monkeypatch.setenv("XDG_CURRENT_DESKTOP", "Hyprland")
+        monkeypatch.setattr(hub.shutil, "which", lambda _: None)
+        monkeypatch.setattr(hub.subprocess, "Popen", lambda *_a, **_kw: pytest.fail("Unexpected desktop launch"))
+>       window = hub.SimpleModeHub(None)
+                 ^^^^^^^^^^^^^^^^^^^^^^^
+
+onboarding/test_responsive_layout.py:76: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+onboarding/hub.py:61: in __init__
+    root.append(self._navigation())
+                ^^^^^^^^^^^^^^^^^^
+onboarding/hub.py:101: in _navigation
+    navigation = flow_grid(5, spacing=6)
+                 ^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+columns = 5, spacing = 6
+
+    def flow_grid(columns: int, spacing: int = 8) -> Gtk.FlowBox:
+>       grid = Gtk.FlowBox()
+               ^^^^^^^^^^^
+E       AttributeError: 'types.SimpleNamespace' object has no attribute 'FlowBox'
+
+onboarding/layout.py:12: AttributeError
+=============================== warnings summary ===============================
+../../../../../usr/lib/python3/dist-packages/gi/overrides/__init__.py:159
+  /usr/lib/python3/dist-packages/gi/overrides/__init__.py:159: PyGIDeprecationWarning: GLib.unix_signal_add_full is deprecated; use GLibUnix.signal_add_full instead
+    value = getattr(proxy, attr)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED onboarding/test_hub_shortcuts.py::test_toggle_reuses_one_window_and_opens_applications
+FAILED onboarding/test_hub_shortcuts.py::test_shortcuts_do_not_open_the_app_center
+FAILED onboarding/test_hub_shortcuts.py::test_closing_keeps_the_window_available
+FAILED onboarding/test_hub_shortcuts.py::test_desktop_actions_toggle_without_a_python_relaunch
+FAILED onboarding/test_responsive_layout.py::test_pages_fit_resized_windows[hub-360]
+FAILED onboarding/test_responsive_layout.py::test_pages_fit_resized_windows[hub-640]
+FAILED onboarding/test_responsive_layout.py::test_pages_fit_resized_windows[hub-1024]
+FAILED onboarding/test_responsive_layout.py::test_pages_fit_resized_windows[setup-360]
+FAILED onboarding/test_responsive_layout.py::test_pages_fit_resized_windows[setup-640]
+FAILED onboarding/test_responsive_layout.py::test_pages_fit_resized_windows[setup-1024]
+FAILED onboarding/test_responsive_layout.py::test_navigation_wraps_on_small_screens
+FAILED onboarding/test_responsive_layout.py::test_settings_exposes_native_controls_without_changing_desktop
+12 failed, 123 passed, 1 warning in 2.74s

@@ -1,0 +1,3 @@
+SimpleMode MCP SDK is missing or incompatible: No package metadata was found for mcp
+Install/repair dependencies in the SimpleMode virtual environment:
+  /usr/bin/python3 -m pip install "mcp>=2.0,<3"

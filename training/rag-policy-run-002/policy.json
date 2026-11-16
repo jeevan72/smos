@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "algorithm": "contextual-bandit REINFORCE",
+  "weights": {
+    "lexical_score": 4.0
+  },
+  "dataset_sha256": "ca075bbdfddf6c78ce08291f9b3983f63cdba1346e4d85de428efc934534143e",
+  "provenance": "Manually authored synthetic topic relevance labels; not collected user feedback or independent expert annotations.",
+  "training": {
+    "seed": 42,
+    "epochs": 200,
+    "policy_updates": 9600,
+    "learnable_queries": 48,
+    "skipped_training_queries": [],
+    "mean_sampled_reward": 0.8655208333333333,
+    "selected_validation_top1": 0.75
+  },
+  "passed_small_evaluation": false,
+  "llm_weights_changed": false
+}

@@ -1,0 +1,11 @@
+test_incompatible_sdk_is_actionable (test_mcp.StartupTests.test_incompatible_sdk_is_actionable) ... ok
+test_launcher_missing_installation (test_mcp.StartupTests.test_launcher_missing_installation) ... ok
+test_missing_sdk_is_actionable_and_stdout_is_clean (test_mcp.StartupTests.test_missing_sdk_is_actionable_and_stdout_is_clean) ... ok
+test_unrestricted_socket_uses_sdk_default_runner (test_mcp.StartupTests.test_unrestricted_socket_uses_sdk_default_runner) ... ok
+test_discovery_and_calls (test_mcp.StdioTests.test_discovery_and_calls) ... ok
+test_invalid_requests_do_not_break_session (test_mcp.StdioTests.test_invalid_requests_do_not_break_session) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 11.942s
+
+OK

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import tomllib
@@ -16,8 +17,14 @@ PopenFactory = Callable[..., subprocess.Popen[str]]
 SUPPORTED_BACKENDS = frozenset({"apt", "pacman"})
 
 
+def valid_package_name(value: object) -> bool:
+    return isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.+_-]*", value) is not None
+
+
 def package_command(backend: str, packages: tuple[str, ...]) -> list[str]:
     """Build a fixed package-manager argv from validated catalogue values."""
+    if any(not valid_package_name(package) for package in packages):
+        raise ValueError("Invalid package name; package-manager options are not packages")
     if backend == "apt":
         return ["apt-get", "install", "-y", *packages]
     if backend == "pacman":
@@ -84,7 +91,7 @@ def load_catalog(path: Path) -> tuple[App, ...]:
         )
         if app.id in seen or app.backend not in SUPPORTED_BACKENDS:
             raise ValueError(f"Invalid or duplicate catalog app: {app.id}")
-        if not app.package or any(char not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.+_-" for char in app.package):
+        if not valid_package_name(app.package):
             raise ValueError(f"Invalid package name for {app.id}")
         seen.add(app.id)
         apps.append(app)

@@ -1,0 +1,23 @@
+#!/bin/sh
+# AIE — Offline-first local AI terminal assistant.
+# Use `aie hello` (without a leading slash); `/aie` is an absolute filesystem path.
+
+set -e
+
+LAUNCHER_PATH="$(readlink -f "$0")"
+PROJECT_DIR="$(cd "$(dirname "${LAUNCHER_PATH}")" && pwd)"
+
+# Prefer the project venv; fall back to system python.
+PYTHON_BIN="${PROJECT_DIR}/venv/bin/python"
+if [ ! -x "${PYTHON_BIN}" ] || ! "${PYTHON_BIN}" -c "import aie" >/dev/null 2>&1; then
+    PYTHON_BIN="python3"
+fi
+
+# Ensure src/ is importable when running from a git checkout without pip install -e.
+PYTHONPATH="${PROJECT_DIR}/src${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONPATH
+
+PROVIDER="${AIE_PROVIDER:-ollama}"
+
+exec "${PYTHON_BIN}" -m aie.assistant \
+    --knowledge "${PROJECT_DIR}/src/aie/knowledge" --provider "${PROVIDER}" "$@"

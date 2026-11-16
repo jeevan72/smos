@@ -1,0 +1,54 @@
+#compdef aie
+# Zsh completion for AIE's documented flags. Never invokes the model.
+
+_aie() {
+    local -a modes providers
+
+    modes=('elder:Simplified step-by-step guidance for beginners/elders'
+           'beginner:Helpful explanations with common system actions'
+           'advanced:Concise technical terminal and diagnostic output'
+           'code:Direct executable shell commands or code snippets')
+
+    providers=('offline:Local extractive guidance without LLM daemon'
+               'ollama:Local Ollama language model (default)'
+               'openai:Remote OpenAI API model'
+               'openai_compatible:Remote custom OpenAI-compatible endpoint'
+               'groq:Remote Groq cloud inference'
+               'deepseek:Remote DeepSeek cloud inference')
+
+    _arguments -s -S \
+        '(-h --help)'{-h,--help}'[Show help message and exit]' \
+        '(-v --version)'{-v,--version}'[Show AIE version and exit]' \
+        '--setup[Run interactive post-install setup]' \
+        '--install-integration[Install Alt+I hotkey in Bash]' \
+        '--uninstall-integration[Remove Alt+I hotkey from Bash]' \
+        '--code[Run in direct code/command generation mode]' \
+        '--chat[Open persistent conversation session]' \
+        '--repl[Start interactive terminal REPL]' \
+        '--list-chats[List saved conversation sessions]' \
+        '--delete-chat[Delete specified chat session by ID]:session id:' \
+        '--knowledge[Directory containing markdown knowledge documents]:directory:_files -/' \
+        '--rag-knowledge[Additional knowledge directories for retrieval]:directory:_files -/' \
+        '--mode[Select persona mode]:mode:(($modes))' \
+        '--provider[Select inference provider]:provider:(($providers))' \
+        '--model[Select specific language model name]:model name:' \
+        '--list-models[List locally installed Ollama models]' \
+        '--set-model[Save default model to persistent config]:model name:' \
+        '--api-key[API key for cloud inference providers]:key:' \
+        '--api-base-url[Base URL for custom API provider]:url:' \
+        '--add-data[Import single JSON data file into knowledge DB]:file:_files' \
+        '--import-data[Import bulk JSONL dataset into knowledge DB]:file:_files' \
+        '--index-mandb[Index locally installed system manual pages]' \
+        '--knowledge-stats[Display offline knowledge base statistics]' \
+        '--optimize-db[Compact and optimize SQLite FTS5 database]' \
+        '--download-knowledge[Download extended offline knowledge pack]' \
+        '--knowledge-db[Path to SQLite knowledge database]:file:_files' \
+        '--no-knowledge-db[Disable SQLite knowledge base during queries]' \
+        '--ask[Run one-shot natural language query]:query:' \
+        '--no-stream[Disable streaming responses]' \
+        '--profile[Show execution latency breakdown]' \
+        '--debug[Enable verbose debug logging]' \
+        '*:question or command:'
+}
+
+_aie "$@"

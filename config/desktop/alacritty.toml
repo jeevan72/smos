@@ -1,0 +1,12 @@
+[window]
+padding = { x = 8, y = 8 }
+dynamic_padding = true
+opacity = 1.0
+
+[font]
+normal = { family = "Ubuntu Sans Mono", style = "Regular" }
+size = 11.0
+
+[colors.primary]
+background = "#1e1e1e"
+foreground = "#eeeeec"
