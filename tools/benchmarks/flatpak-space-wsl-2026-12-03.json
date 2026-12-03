@@ -1,0 +1,168 @@
+{
+  "run_date": "2026-12-03",
+  "distribution": "Ubuntu 26.04.1 LTS (WSL 2)",
+  "workload": "GNOME Calculator and GNOME Text Editor from Flathub in a disposable per-user installation",
+  "runs": [
+    {
+      "flatpak": "Flatpak 1.16.6",
+      "kernel": "6.18.58.1-microsoft-standard-WSL2",
+      "filesystem": "ext4",
+      "filesystem_bytes_per_block": 4096,
+      "include_newly_unused": false,
+      "cases": [
+        {
+          "demo": false,
+          "app_data_preserved": true,
+          "apps": [
+            "app/org.gnome.Calculator/x86_64/stable",
+            "app/org.gnome.TextEditor/x86_64/stable"
+          ],
+          "newly_unused_runtimes": [
+            "runtime/org.freedesktop.Platform.GL.default/x86_64/26.08",
+            "runtime/org.freedesktop.Platform.GL.default/x86_64/26.08-extra",
+            "runtime/org.freedesktop.Platform.codecs-extra/x86_64/26.08-extra",
+            "runtime/org.gnome.Calculator.Locale/x86_64/stable",
+            "runtime/org.gnome.Platform.Locale/x86_64/51",
+            "runtime/org.gnome.Platform/x86_64/51",
+            "runtime/org.gnome.TextEditor.Locale/x86_64/stable"
+          ],
+          "remove_runtimes": [],
+          "app_installed_bytes": 7575040,
+          "planned_installed_bytes": 7575040,
+          "estimated_reclaimed_bytes": 11554816,
+          "estimate_seconds": 5.389948397000126,
+          "planned_ref_commits": {
+            "app/org.gnome.Calculator/x86_64/stable": "00516a24d410ad62ed3e955fa5deb5af221ab6b181ed5549103f3670d10d2fca",
+            "app/org.gnome.TextEditor/x86_64/stable": "8effd3457368016ed2bcb2a7b7c5058938c7ad949050d282c4337951a91941a4"
+          },
+          "actual_allocated_file_bytes_recovered": 19636224,
+          "observed_filesystem_free_bytes_delta": 21606400,
+          "installed_size_signed_error_bytes": -12061184,
+          "prediction_signed_error_bytes": -8081408
+        }
+      ]
+    },
+    {
+      "flatpak": "Flatpak 1.16.6",
+      "kernel": "6.18.58.1-microsoft-standard-WSL2",
+      "filesystem": "ext4",
+      "filesystem_bytes_per_block": 4096,
+      "include_newly_unused": true,
+      "cases": [
+        {
+          "demo": false,
+          "app_data_preserved": true,
+          "apps": [
+            "app/org.gnome.Calculator/x86_64/stable"
+          ],
+          "newly_unused_runtimes": [
+            "runtime/org.gnome.Calculator.Locale/x86_64/stable"
+          ],
+          "remove_runtimes": [
+            "runtime/org.gnome.Calculator.Locale/x86_64/stable"
+          ],
+          "app_installed_bytes": 5081088,
+          "planned_installed_bytes": 9652224,
+          "estimated_reclaimed_bytes": 14503936,
+          "estimate_seconds": 0.7632671399999253,
+          "planned_ref_commits": {
+            "app/org.gnome.Calculator/x86_64/stable": "00516a24d410ad62ed3e955fa5deb5af221ab6b181ed5549103f3670d10d2fca",
+            "runtime/org.gnome.Calculator.Locale/x86_64/stable": "c96db504f5fafa32330402cb4dbe5d2ae137acb9cbe663ecaa0ef59b85ac97b9"
+          },
+          "actual_allocated_file_bytes_recovered": 22556672,
+          "observed_filesystem_free_bytes_delta": 25268224,
+          "installed_size_signed_error_bytes": -12904448,
+          "prediction_signed_error_bytes": -8052736
+        }
+      ]
+    },
+    {
+      "flatpak": "Flatpak 1.16.6",
+      "kernel": "6.18.58.1-microsoft-standard-WSL2",
+      "filesystem": "ext4",
+      "filesystem_bytes_per_block": 4096,
+      "include_newly_unused": true,
+      "cases": [
+        {
+          "demo": false,
+          "app_data_preserved": true,
+          "apps": [
+            "app/org.gnome.TextEditor/x86_64/stable"
+          ],
+          "newly_unused_runtimes": [
+            "runtime/org.gnome.TextEditor.Locale/x86_64/stable"
+          ],
+          "remove_runtimes": [
+            "runtime/org.gnome.TextEditor.Locale/x86_64/stable"
+          ],
+          "app_installed_bytes": 2493952,
+          "planned_installed_bytes": 3920896,
+          "estimated_reclaimed_bytes": 6123520,
+          "estimate_seconds": 7.45542883600001,
+          "planned_ref_commits": {
+            "app/org.gnome.TextEditor/x86_64/stable": "8effd3457368016ed2bcb2a7b7c5058938c7ad949050d282c4337951a91941a4",
+            "runtime/org.gnome.TextEditor.Locale/x86_64/stable": "dea9bd4a661662b93fc18ef6968cb45baa8a8d67b48e36adc613c2a2ce810e33"
+          },
+          "actual_allocated_file_bytes_recovered": 14172160,
+          "observed_filesystem_free_bytes_delta": 16019456,
+          "installed_size_signed_error_bytes": -10251264,
+          "prediction_signed_error_bytes": -8048640
+        }
+      ]
+    },
+    {
+      "flatpak": "Flatpak 1.16.6",
+      "kernel": "6.18.58.1-microsoft-standard-WSL2",
+      "filesystem": "ext4",
+      "filesystem_bytes_per_block": 4096,
+      "include_newly_unused": true,
+      "cases": [
+        {
+          "demo": false,
+          "app_data_preserved": true,
+          "apps": [
+            "app/org.gnome.Calculator/x86_64/stable",
+            "app/org.gnome.TextEditor/x86_64/stable"
+          ],
+          "newly_unused_runtimes": [
+            "runtime/org.freedesktop.Platform.GL.default/x86_64/26.08",
+            "runtime/org.freedesktop.Platform.GL.default/x86_64/26.08-extra",
+            "runtime/org.freedesktop.Platform.codecs-extra/x86_64/26.08-extra",
+            "runtime/org.gnome.Calculator.Locale/x86_64/stable",
+            "runtime/org.gnome.Platform.Locale/x86_64/51",
+            "runtime/org.gnome.Platform/x86_64/51",
+            "runtime/org.gnome.TextEditor.Locale/x86_64/stable"
+          ],
+          "remove_runtimes": [
+            "runtime/org.freedesktop.Platform.GL.default/x86_64/26.08",
+            "runtime/org.freedesktop.Platform.GL.default/x86_64/26.08-extra",
+            "runtime/org.freedesktop.Platform.codecs-extra/x86_64/26.08-extra",
+            "runtime/org.gnome.Calculator.Locale/x86_64/stable",
+            "runtime/org.gnome.Platform.Locale/x86_64/51",
+            "runtime/org.gnome.Platform/x86_64/51",
+            "runtime/org.gnome.TextEditor.Locale/x86_64/stable"
+          ],
+          "app_installed_bytes": 7575040,
+          "planned_installed_bytes": 3710619648,
+          "estimated_reclaimed_bytes": 2594304000,
+          "estimate_seconds": 1.5939614020001045,
+          "planned_ref_commits": {
+            "app/org.gnome.Calculator/x86_64/stable": "00516a24d410ad62ed3e955fa5deb5af221ab6b181ed5549103f3670d10d2fca",
+            "app/org.gnome.TextEditor/x86_64/stable": "8effd3457368016ed2bcb2a7b7c5058938c7ad949050d282c4337951a91941a4",
+            "runtime/org.freedesktop.Platform.GL.default/x86_64/26.08": "6e13eeacd3ed93efc87c7650b7eceae608b0cf9b755508f93fa855604c0e50f1",
+            "runtime/org.freedesktop.Platform.GL.default/x86_64/26.08-extra": "1e76ee77484e8429c4324539f9994133cd1adee577534193e85ebf5055f3242f",
+            "runtime/org.freedesktop.Platform.codecs-extra/x86_64/26.08-extra": "489bb3dc0967e14c50213a9b64724fa2ff16e41a592af1191e779979257e8db2",
+            "runtime/org.gnome.Calculator.Locale/x86_64/stable": "c96db504f5fafa32330402cb4dbe5d2ae137acb9cbe663ecaa0ef59b85ac97b9",
+            "runtime/org.gnome.Platform.Locale/x86_64/51": "382af93a53fe84c815bd75ec58ce279d1bbe1e0c0a660ba8e0559174daadb3d9",
+            "runtime/org.gnome.Platform/x86_64/51": "b0baa6512906adf195d93546b516daf5a0e4dbe0bacb57316905b176c860564a",
+            "runtime/org.gnome.TextEditor.Locale/x86_64/stable": "dea9bd4a661662b93fc18ef6968cb45baa8a8d67b48e36adc613c2a2ce810e33"
+          },
+          "actual_allocated_file_bytes_recovered": 2602442752,
+          "observed_filesystem_free_bytes_delta": 2633654272,
+          "installed_size_signed_error_bytes": 1108176896,
+          "prediction_signed_error_bytes": -8138752
+        }
+      ]
+    }
+  ]
+}
