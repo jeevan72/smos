@@ -70,6 +70,17 @@ Keep a copy before changing preferences if you need to compare configurations.
 
 ## Ask for local help
 
+Open **SimpleMode Hub → Help**, type a question, and press **Enter** or select
+**Ask SimpleMode**. A matching offline guide opens one step at a time. Use the
+section menu to jump to a topic and **Back**, **Next**, or **Skip step** to move
+through it. The window can stay open while you work in another app.
+
+The Wi-Fi walkthrough can detect an active Wi-Fi connection through
+NetworkManager. On GNOME, asking **“How do I make text bigger?”** highlights the
+Large Text switch in SimpleMode and detects changes from **Settings →
+Accessibility → Seeing**. You can undo a Large Text change made through the
+walkthrough before you close it. Press **Esc** to close either kind of guide.
+
 The checkout can answer from its local guides without a model or network:
 
 ```bash
