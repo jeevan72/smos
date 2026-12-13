@@ -333,10 +333,16 @@ def test_dictation_action_is_discoverable_on_home_and_help(hub_module, monkeypat
             self.callback = callback
         def set_size_request(self, *_):
             pass
+        def set_visible(self, *_):
+            pass
         def add_css_class(self, *_):
             pass
     container = SimpleNamespace(append=lambda _: None)
     monkeypatch.setattr(hub_module.Gtk, "Button", Button, raising=False)
+    monkeypatch.setattr(hub_module.Gtk, "Entry", lambda **_: SimpleNamespace(
+        update_property=lambda *_: None, connect=lambda *_: None), raising=False)
+    monkeypatch.setattr(hub_module.Gtk, "Label", lambda **_: object(), raising=False)
+    monkeypatch.setattr(hub_module.Gtk, "AccessibleProperty", SimpleNamespace(LABEL=0), raising=False)
     monkeypatch.setattr(hub, "_page", lambda *_: container)
     monkeypatch.setattr(hub_module, "flow_grid", lambda *_args, **_kwargs: container)
     monkeypatch.setattr(hub, "_launch_dictation", lambda: launches.append(True))

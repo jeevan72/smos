@@ -18,6 +18,7 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Gio, GLib, Gtk
 
 from .desktop import DesktopAdapter
+from .help_search import HelpGuide, find_help, is_large_text_request
 from .layout import flow_grid, scroll_page
 from .catalogs import catalogue_path
 from .hub_decisions import (
@@ -52,6 +53,10 @@ class SimpleModeHub(Gtk.ApplicationWindow):
         self._applying_settings = False
         self._installing = False
         self._launching_dictation = False
+        self._large_text_guide = None
+        self._document_walkthrough = None
+        self._help_guide = None
+        self._help_search_running = False
 
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
         root.set_margin_top(16)
@@ -546,15 +551,122 @@ class SimpleModeHub(Gtk.ApplicationWindow):
             self._finish_settings(self.profile, f"Could not start recovery: {error}. Try again.")
 
     def _help_page(self) -> Gtk.Widget:
-        page = self._page("Help", "Ask for help with Wi-Fi, applications, printers, files, permissions, updates, or terminal commands.")
+        page = self._page("Help", "Ask how to do something, or describe what you need help with.")
+        self.help_question = Gtk.Entry(placeholder_text="How do I make text bigger?", max_length=240)
+        self.help_question.update_property([Gtk.AccessibleProperty.LABEL], ["Ask SimpleMode"])
+        self.help_question.connect("activate", self._ask_for_help)
+        page.append(self.help_question)
+        self.help_submit = Gtk.Button(label="Ask SimpleMode")
+        self.help_submit.add_css_class("suggested-action")
+        self.help_submit.connect("clicked", self._ask_for_help)
+        page.append(self.help_submit)
+        self.help_result = Gtk.Label(xalign=0, wrap=True, selectable=True, visible=False)
+        page.append(self.help_result)
+        self.help_open = Gtk.Button(label="Open walkthrough")
+        self.help_open.set_visible(False)
+        self.help_open.connect("clicked", self._reopen_help_walkthrough)
+        page.append(self.help_open)
+        guide = Gtk.Button(label="Show me how to make text bigger")
+        guide.connect("clicked", self._show_large_text_guide)
+        page.append(guide)
         button = Gtk.Button(label="Open SimpleMode Assistant")
-        button.add_css_class("suggested-action")
         button.connect("clicked", lambda _button: self._launch_assistant())
         page.append(button)
         dictation = Gtk.Button(label="Dictation / Speech Note")
         dictation.connect("clicked", lambda _button: self._launch_dictation())
         page.append(dictation)
         return page
+
+    def _ask_for_help(self, _widget: Gtk.Widget) -> None:
+        if self._help_search_running:
+            return
+        question = self.help_question.get_text().strip()
+        if not question:
+            self.help_result.set_text("Type a question to get help.")
+            self.help_result.set_visible(True)
+            self.help_question.grab_focus()
+            return
+        self._help_guide = None
+        self.help_open.set_visible(False)
+        if is_large_text_request(question) and self._show_large_text_guide(None):
+            self.help_result.set_visible(False)
+            return
+        self._help_search_running = True
+        self.help_submit.set_sensitive(False)
+        self.help_question.set_editable(False)
+        self.help_result.set_text("Looking through the offline guides…")
+        self.help_result.set_visible(True)
+        try:
+            threading.Thread(target=self._help_search_worker, args=(question,), daemon=True).start()
+        except RuntimeError:
+            self._finish_help_search("Could not start the help search. Try again.")
+
+    def _help_search_worker(self, question: str) -> None:
+        try:
+            guide = find_help(question)
+        except (OSError, RuntimeError, ValueError):
+            GLib.idle_add(self._finish_help_search, "Offline help is unavailable right now. Try again or open SimpleMode Assistant.")
+            return
+        if guide is None:
+            GLib.idle_add(self._finish_help_search, "No matching offline guide. Try naming the app, setting, or device.")
+        else:
+            GLib.idle_add(self._finish_help_search, "", guide)
+
+    def _finish_help_search(self, message: str, guide: HelpGuide | None = None) -> bool:
+        self.help_result.set_text(message)
+        self.help_result.set_visible(bool(message))
+        self._help_guide = guide
+        self.help_open.set_visible(guide is not None)
+        self.help_question.set_editable(True)
+        self.help_submit.set_sensitive(True)
+        self._help_search_running = False
+        if guide is not None and self.get_visible() and self.stack.get_visible_child_name() == "help":
+            self._open_document_walkthrough(guide)
+        return False
+
+    def _reopen_help_walkthrough(self, _button: Gtk.Button) -> None:
+        if self._document_walkthrough is not None and self._document_walkthrough.guide is self._help_guide:
+            self._document_walkthrough.present()
+        elif self._help_guide is not None:
+            self._open_document_walkthrough(self._help_guide)
+
+    def _open_document_walkthrough(self, guide: HelpGuide) -> None:
+        from .document_walkthrough import DocumentWalkthrough
+
+        if self._document_walkthrough is not None:
+            self._document_walkthrough.close()
+        if self._large_text_guide is not None:
+            self._large_text_guide.close()
+        self._document_walkthrough = DocumentWalkthrough(self, guide)
+        SimpleModeHubApplication._close_action(self._document_walkthrough)
+        self._document_walkthrough.connect("close-request", self._document_walkthrough_closed)
+        self._document_walkthrough.present()
+
+    def _document_walkthrough_closed(self, _guide: Gtk.ApplicationWindow) -> bool:
+        self._document_walkthrough = None
+        return False
+
+    def _show_large_text_guide(self, _button: Gtk.Button | None) -> bool:
+        if self._large_text_guide is None:
+            from .large_text_guide import LargeTextGuide, large_text_settings
+
+            settings = large_text_settings()
+            if settings is None:
+                self.hub_status.set_text("This guide needs GNOME. Open your desktop’s accessibility settings to change text size.")
+                return False
+            self._large_text_guide = LargeTextGuide(self, settings)
+            SimpleModeHubApplication._close_action(self._large_text_guide)
+            self._large_text_guide.connect("close-request", self._large_text_guide_closed)
+            self.hub_status.set_text("")
+        if self._document_walkthrough is not None:
+            self._document_walkthrough.close()
+        self._large_text_guide.present()
+        return True
+
+    def _large_text_guide_closed(self, guide: Gtk.ApplicationWindow) -> bool:
+        self._large_text_guide = None
+        guide.stop_watching()
+        return False
 
     def _launch_simplemode_voice(self) -> None:
         executable = shutil.which("simplemode-voice")

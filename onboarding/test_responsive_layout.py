@@ -67,6 +67,120 @@ def test_navigation_wraps_on_small_screens(graphical_session, monkeypatch):
         window.destroy()
 
 
+@pytest.mark.parametrize("action", ["guide", "native", "skip", "already_enabled"])
+def test_large_text_walkthrough(graphical_session, monkeypatch, action):
+    from gi.repository import GLib
+    from . import hub, large_text_guide
+
+    class Settings:
+        def __init__(self):
+            self.value = GLib.Variant("d", 1.5) if action == "already_enabled" else None
+            self.handlers = {}
+
+        def connect(self, signal, callback):
+            self.handlers[signal] = callback
+            return signal
+
+        def disconnect(self, signal):
+            del self.handlers[signal]
+
+        def get_user_value(self, _key):
+            return self.value
+
+        def get_double(self, _key):
+            return self.value.get_double() if self.value is not None else 1.0
+
+        def is_writable(self, _key):
+            return True
+
+        def set_double(self, key, value):
+            return self.set_value(key, GLib.Variant("d", value))
+
+        def set_value(self, key, value):
+            self.value = value
+            self.handlers[f"changed::{key}"](self, key)
+            return True
+
+        def reset(self, key):
+            self.set_value(key, None)
+
+    settings = Settings()
+    launches = []
+    monkeypatch.setattr(hub, "load_profile", lambda: None)
+    monkeypatch.setattr(large_text_guide, "large_text_settings", lambda: settings)
+    monkeypatch.setattr(large_text_guide.subprocess, "Popen", lambda argv, **_: launches.append(argv))
+    window = hub.SimpleModeHub(None)
+    key = large_text_guide.KEY
+    try:
+        window._show_page("help")
+        window.help_question.set_text("Can you make my fonts bigger?")
+        window.help_question.emit("activate")
+        guide = window._large_text_guide
+        assert guide.highlight.get_visible() == (action != "already_enabled")
+        if action == "guide":
+            guide.toggle.emit("state-set", True)
+            assert settings.get_double(key) == 1.25
+            assert not guide.highlight.get_visible() and guide.undo.get_visible()
+            guide.undo.emit("clicked")
+            assert settings.get_user_value(key) is None
+            assert guide.highlight.get_visible()
+        elif action == "native":
+            guide.native.emit("clicked")
+            assert launches == [["gnome-control-center", "universal-access"]]
+            assert guide.highlight.get_visible()
+            settings.set_double(key, 1.4)
+            assert guide.instruction.get_text() == "Done. Large Text is on."
+            assert not guide.highlight.get_visible() and not guide.undo.get_visible()
+        elif action == "skip":
+            guide.skip.emit("clicked")
+            assert guide.instruction.get_text() == "Step skipped."
+            assert settings.get_user_value(key) is None
+        else:
+            assert guide.instruction.get_text() == "Done. Large Text is on."
+            assert settings.get_double(key) == 1.5
+        guide.close()
+        assert window._large_text_guide is None and not settings.handlers
+    finally:
+        if window._large_text_guide is not None:
+            window._large_text_guide.close()
+        window.destroy()
+
+
+def test_document_walkthrough_tracks_skips_and_verified_wifi(graphical_session, monkeypatch):
+    from . import hub
+    from .document_walkthrough import DocumentWalkthrough
+    from .help_search import GuideSection, HelpGuide
+
+    monkeypatch.setattr(hub, "load_profile", lambda: None)
+    monkeypatch.setattr(DocumentWalkthrough, "_start_wifi_check", lambda _: True)
+    window = hub.SimpleModeHub(None)
+    guide = HelpGuide("Connect to Wi-Fi", "wifi.md", (
+        GuideSection("Connect", ("Select Wi-Fi", "Check connection"), numbered=True),
+        GuideSection("Help", ("Open settings",)),
+    ), check_wifi=True)
+    try:
+        window._open_document_walkthrough(guide)
+        walkthrough = window._document_walkthrough
+        assert walkthrough.instruction.get_text() == "Select Wi-Fi"
+        walkthrough.skip.emit("clicked")
+        assert walkthrough.instruction.get_text() == "Check connection"
+        walkthrough.section.set_selected(1)
+        walkthrough._finish_wifi_check(True)
+        assert walkthrough.instruction.get_text() == "Open settings"
+        walkthrough.section.set_selected(0)
+        walkthrough.skip.emit("clicked")
+        walkthrough._finish_wifi_check(False)
+        assert walkthrough.counter.get_text() == "Step 2 of 2"
+        walkthrough._finish_wifi_check(True)
+        assert walkthrough.instruction.get_text() == "0 confirmed · 1 verified · 1 skipped"
+        walkthrough.close()
+        assert window._document_walkthrough is None and walkthrough.wifi_timer == 0
+    finally:
+        if window._document_walkthrough is not None:
+            window._document_walkthrough.close()
+        window.destroy()
+
+
 def test_settings_exposes_native_controls_without_changing_desktop(graphical_session, monkeypatch):
     from . import hub
     monkeypatch.setattr(hub, "load_profile", lambda: None)
